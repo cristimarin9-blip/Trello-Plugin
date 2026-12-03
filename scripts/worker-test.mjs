@@ -38,6 +38,7 @@ globalThis.fetch = async (url, init) => {
   const token = (init.headers.Authorization || '').replace('Bearer ', '');
   const who = access[token];
   if (!who) return new Response('invalid token', { status: 401 });
+  if (u.pathname === '/1/members/me') return Response.json({ id: '1'.repeat(24), fullName: 'Ann Example', username: 'ann' });
   let m = u.pathname.match(/^\/1\/cards\/([0-9a-f]{24})$/);
   if (m) return who.cards[m[1]] ? Response.json({ id: m[1], idBoard: who.cards[m[1]] }) : new Response('not found', { status: 404 });
   m = u.pathname.match(/^\/1\/boards\/([0-9a-f]{24})$/);
@@ -199,6 +200,25 @@ r = await call('PUT', `/fields/board/${'f'.repeat(24)}/views`, { body: { views: 
 assert.equal(r.status, 200);
 r = await call('PUT', `/fields/board/${'f'.repeat(24)}`, { body: { fields: [{ id: 'a', name: 'A', type: 'text' }], updatedAt: 0 } });
 assert.equal(r.status, 200, 'first field save works after views were saved');
+
+// Card history: record client stage changes; the name comes from Trello, not the request.
+r = await call('POST', `/fields/card/${CARD}/log`, { body: { kind: 'stage', data: { track: 'vat', from: 'In progress', to: 'Review' }, member: 'Someone else' } });
+assert.equal(r.status, 200, JSON.stringify(r.body));
+assert.equal(r.body.event.member, 'Ann Example');
+await call('POST', `/fields/card/${CARD}/log`, { body: { kind: 'deadline', data: { track: 'bookkeeping', to: '2026-08-15', auto: '2026-07-31' } } });
+await call('POST', `/fields/card/${CARD}/log`, { body: { kind: 'track', data: { track: 'paye', on: true } } });
+r = await call('GET', `/fields/card/${CARD}/log`);
+assert.equal(r.status, 200);
+assert.deepEqual(r.body.events.map((e) => e.kind), ['track', 'deadline', 'stage'], 'newest first');
+assert.deepEqual(r.body.events[2].data, { track: 'vat', from: 'In progress', to: 'Review' });
+assert.equal(r.body.events[2].member, 'Ann Example');
+for (const body of [{ kind: 'hack', data: { track: 'vat' } }, { kind: 'stage', data: { track: 'nope' } }, { kind: 'deadline', data: { track: 'vat', to: '31/08/2026' } }]) {
+  assert.equal((await call('POST', `/fields/card/${CARD}/log`, { body })).status, 400, JSON.stringify(body));
+}
+assert.equal((await call('GET', `/fields/card/${STRANGER_CARD}/log`)).status, 403);
+assert.equal((await call('GET', `/fields/board/${BOARD}/log`)).status, 404);
+assert.equal((await call('PUT', `/fields/card/${CARD}/views`, { body: { views: [] } })).status, 404);
+assert.equal((await call('GET', `/fields/card/${CARD2}/log`)).body.events.length, 0, 'history is per card');
 
 // Import sample is stored.
 r = await call('POST', `/fields/board/${BOARD}/sample`, { body: { board: [{ idPlugin: 'p', value: '{}' }] } });

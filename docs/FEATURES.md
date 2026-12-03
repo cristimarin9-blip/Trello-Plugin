@@ -25,7 +25,8 @@ Two platform facts shape most of the design:
 * **Code:** `public/js/features/views.js`, `public/js/tabs/viewers.js`, `public/js/views/audit.js`.
 
 ## 4. Card history
-* **Built:** **History** tab lists the last 60 Trello actions on the card (created, moved, renamed, due set, completed, comments, members, labels, checklists ticked, attachments…) in plain English with time and member. Requires Authorise.
+* **Built:** **History** tab lists the last 60 Trello actions on the card (created, moved, renamed, due set, completed, comments, members, labels, checklists ticked, attachments…) in plain English with time and member, **merged in date order with the client stage changes Keel records**: stage moves (from → to), tracks started or stopped, deadlines set by hand or back to automatic, and stage dates edited, each marked "Client stages". "Only client stage changes" filters to those. Requires Authorise.
+* **Recording:** Trello does not record Power-Up data changes, so Keel keeps its own log in the worker's D1 database (`card_log`, newest 200 shown). The person is taken from the Trello token by the worker, not from what the browser sends. A change made while not authorised is saved but not added to the history (Keel says so).
 * **Code:** `public/js/tabs/history.js`.
 
 ## 5. Card relationships (task card & subtask cards)

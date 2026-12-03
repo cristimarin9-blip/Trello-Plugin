@@ -13,7 +13,7 @@
 //                             every call needs the user's Trello token and is checked
 //                             against Trello before any data is read or written.
 
-import { sanitizeFields, sanitizeCardPatch, sanitizeViews, mergeValues, isTrelloId, ValidationError, LIMITS } from './fields.js';
+import { sanitizeFields, sanitizeCardPatch, sanitizeViews, sanitizeLogEvent, mergeValues, isTrelloId, ValidationError, LIMITS } from './fields.js';
 
 const CH_BASE = 'https://api.company-information.service.gov.uk';
 const TRELLO_BASE = 'https://api.trello.com/1';
@@ -168,6 +168,21 @@ async function verifyAccess(token, kind, id) {
   return entry;
 }
 
+// Who a token belongs to (cached like access checks), so history entries name the real person.
+const memberCache = new Map();
+async function whoAmI(token) {
+  const key = await sha256(token);
+  const hit = memberCache.get(key);
+  if (hit && hit.exp > Date.now()) return hit;
+  const res = await fetch(`${TRELLO_BASE}/members/me?fields=fullName,username`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+  if (!res.ok) throw new HttpError(res.status === 401 ? 403 : 502, 'Could not check who you are with Trello');
+  const me = await res.json();
+  const entry = { id: isTrelloId(me.id) ? me.id : '', name: String(me.fullName || me.username || 'Someone').slice(0, 100), exp: Date.now() + ACCESS_TTL_MS };
+  if (memberCache.size > 5000) memberCache.clear();
+  memberCache.set(key, entry);
+  return entry;
+}
+
 async function readJson(request, maxBytes) {
   const text = await request.text();
   if (text.length > maxBytes) throw new HttpError(413, 'Too much data in one save');
@@ -194,17 +209,34 @@ async function loadCard(env, cardId) {
  * PUT   /fields/board/:boardId/views    <- { views }  (saved table views; last save wins)
  * POST  /fields/board/:boardId/sample   <- any JSON (other Power-Ups' data, kept for setting up an import)
  * GET   /fields/card/:cardId            -> { boardId, fields, values, visible }
+ * GET   /fields/card/:cardId/log        -> { events: [{ at, member, kind, data }] }  newest first (up to 200)
+ * POST  /fields/card/:cardId/log        <- { kind, data }  records a Keel change (e.g. a client stage move);
+ *                                          the person is taken from the Trello token, not from the request
  * PATCH /fields/card/:cardId            <- { values?: { fieldId: value|null }, visible?: [fieldId]|null }
  */
 async function handleFields(request, url, env) {
   if (!env.DB) throw new HttpError(500, 'Fields storage (D1 binding DB) is not configured on the worker');
-  const m = url.pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(sample|views))?\/?$/);
+  const m = url.pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(sample|views|log))?\/?$/);
   if (!m) throw new HttpError(404, 'Unknown fields route');
   const [, kind, id, sub] = m;
-  if (sub && kind !== 'board') throw new HttpError(404, 'Unknown fields route');
+  if (sub && (kind === 'board') !== (sub !== 'log')) throw new HttpError(404, 'Unknown fields route');
   const token = bearerToken(request);
   const { boardId } = await verifyAccess(token, kind, id);
   const method = request.method;
+
+  if (sub === 'log') {
+    if (method === 'GET') {
+      const rows = await env.DB.prepare('SELECT at, member_name, kind, data FROM card_log WHERE card_id = ?1 ORDER BY at DESC, id DESC LIMIT 200').bind(id).all();
+      return { events: (rows.results || []).map((r) => ({ at: r.at, member: r.member_name, kind: r.kind, data: parseJson(r.data, {}) })) };
+    }
+    if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+    const event = sanitizeLogEvent(await readJson(request, 4000));
+    const me = await whoAmI(token);
+    const at = Date.now();
+    await env.DB.prepare('INSERT INTO card_log (card_id, board_id, at, member_id, member_name, kind, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+      .bind(id, boardId, at, me.id, me.name, event.kind, JSON.stringify(event.data)).run();
+    return { event: { at, member: me.name, ...event } };
+  }
 
   if (sub === 'views') {
     if (method !== 'PUT') throw new HttpError(405, 'Method not allowed');

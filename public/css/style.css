@@ -300,3 +300,4 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .track-toggle .caret { color: var(--muted); width: 10px; }
 .panel-tools { display: inline-flex; gap: 2px; } .panel-tools button { background: none; }
 .deadline-info { padding-top: 22px; } .deadline-info .linklike { padding: 0; font-size: 12px; }
+.log li.keel-event { background: #e9f2ff66; }

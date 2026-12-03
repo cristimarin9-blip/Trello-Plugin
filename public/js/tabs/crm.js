@@ -3,6 +3,7 @@ import { KEYS } from '../config.js';
 import { get, set, getSettings } from '../lib/storage.js';
 import { TRACKS, TRACK_ORDER, stageColor, periodFromTitle, periodOf, today, crmRules, autoDeadline, deadlineOf, ruleText } from '../features/crm.js';
 import { el, formatDate, daysUntil, toDateInput, setStatus, bindDateCommit } from '../lib/util.js';
+import { api as fieldsApi } from '../lib/fields.js';
 
 export default {
   id: 'crm',
@@ -21,11 +22,21 @@ export default {
         setStatus('Saved', 'success');
       }, 400);
     };
+    // Changes are also recorded in the card history (History tab), with who made them.
+    const pending = [];
+    const record = (kind, data) => pending.push({ kind, data });
     const saveAndRefresh = async () => {
       clearTimeout(timer);
       await set(t, 'card', KEYS.crm, state);
+      const events = pending.splice(0);
       setStatus('Saved', 'success');
       ctx.refresh();
+      for (const event of events) {
+        try { await fieldsApi.logEvent(t, card.id, event); } catch (err) {
+          setStatus(`Saved, but not added to the card history: ${err.message}`, 'info');
+          break;
+        }
+      }
     };
 
     // Which tracks are collapsed is remembered per person (this browser) and card.
@@ -47,7 +58,7 @@ export default {
     for (const key of TRACK_ORDER) {
       const track = state[key];
       picker.append(el('button', { class: `chip${track.on ? ' on blue' : ''}`, 'aria-pressed': String(!!track.on), title: track.on ? `Stop tracking ${TRACKS[key].label} for this client` : `Track ${TRACKS[key].label} for this client`,
-        onclick: () => { track.on = !track.on; if (track.on && !track.changed) track.changed = today(); if (track.on) collapsed.delete(key); writeCollapsed(); saveAndRefresh(); } },
+        onclick: () => { track.on = !track.on; if (track.on && !track.changed) track.changed = today(); if (track.on) collapsed.delete(key); writeCollapsed(); record('track', { track: key, on: track.on }); saveAndRefresh(); } },
       track.on ? '✓ ' : '+ ', TRACKS[key].label));
     }
     const onKeys = TRACK_ORDER.filter((k) => state[k].on);
@@ -67,7 +78,10 @@ export default {
       const def = TRACKS[key];
       const track = state[key];
       // Moving to another stage records the date; it can be corrected by hand.
-      const setStage = (stage) => { if (stage !== track.stage) { track.stage = stage; track.changed = today(); } saveAndRefresh(); };
+      const setStage = (stage) => {
+        if (stage !== track.stage) { record('stage', { track: key, from: track.stage, to: stage }); track.stage = stage; track.changed = today(); }
+        saveAndRefresh();
+      };
       const isCollapsed = collapsed.has(key);
       const color = stageColor(key, track, company, card.name, rules);
       const period = periodOf(track, card.name);
@@ -88,11 +102,12 @@ export default {
           def.stages.map((st) => el('option', { value: st, selected: st === track.stage }, st)));
         const changed = el('input', { type: 'date', value: toDateInput(track.changed), 'aria-label': `${def.label} stage changed` });
         // 2020 or later; saving waits until the four-digit year is typed.
-        bindDateCommit(changed, (v) => { track.changed = v || null; saveAndRefresh(); }, { minYear: 2020 });
+        bindDateCommit(changed, (v) => { track.changed = v || null; record('changed', { track: key, to: v || null }); saveAndRefresh(); }, { minYear: 2020 });
         // Deadline: automatic unless set by hand; clearing the box goes back to automatic.
         const deadline = el('input', { type: 'date', value: toDateInput(due), 'aria-label': `${def.label} deadline` });
         bindDateCommit(deadline, (v) => {
           if (!v || v === auto) delete track.deadline; else track.deadline = v;
+          record('deadline', { track: key, to: track.deadline || null, auto: auto || null });
           saveAndRefresh();
         }, { minYear: 2020 });
         const note = el('input', { type: 'text', maxlength: '80', placeholder: 'Short note (optional)', value: track.note || '', onchange: () => { track.note = note.value; save(); } });
@@ -107,7 +122,7 @@ export default {
             el('div', { class: 'deadline-info' },
               track.deadline
                 ? el('small', {}, el('span', { class: 'pill orange' }, 'Set by hand'), ' ', auto ? `Automatic: ${formatDate(auto)}. ` : '',
-                  el('button', { class: 'small linklike', onclick: () => { delete track.deadline; saveAndRefresh(); } }, 'Use automatic'))
+                  el('button', { class: 'small linklike', onclick: () => { delete track.deadline; record('deadline', { track: key, to: null, auto: auto || null }); saveAndRefresh(); } }, 'Use automatic'))
                 : el('small', { class: 'muted' }, auto ? `Automatic: ${ruleText(key, rules)}` : `${ruleText(key, rules)}: needs a period end in the card title`),
               due ? el('div', {}, el('small', { class: days < 0 ? 'status error' : 'muted' }, days < 0 ? `${-days} days overdue` : days === 0 ? 'Due today' : `${days} days left`)) : null)),
           el('div', { class: 'muted', style: 'font-size:12px;margin-top:6px' },

@@ -324,3 +324,26 @@ export function sanitizeViews(input) {
     return { id, name, search: cleanText(v.search, 100), filters, sort, columns, groupBy: key(v.groupBy), limit: pick(Number(v.limit), VIEW_LIMITS, 250) };
   });
 }
+
+// --- Card history (Keel changes that Trello does not record) -------------------------------
+
+const LOG_KINDS = ['stage', 'track', 'deadline', 'changed'];
+const TRACK_IDS = ['bookkeeping', 'accounts', 'vat', 'paye'];
+
+/** { kind, data } for the card history; text is trimmed, dates checked. Throws ValidationError. */
+export function sanitizeLogEvent(input) {
+  if (!input || typeof input !== 'object') throw new ValidationError('Nothing to record');
+  const kind = LOG_KINDS.includes(input.kind) ? input.kind : null;
+  if (!kind) throw new ValidationError('Unknown history entry');
+  const d = input.data && typeof input.data === 'object' ? input.data : {};
+  const track = TRACK_IDS.includes(d.track) ? d.track : null;
+  if (!track) throw new ValidationError('Unknown client stage track');
+  const text = (v) => (v === null || v === undefined ? null : cleanText(v, 60) || null);
+  const date = (v) => (v === null || v === undefined || v === '' ? null : DATE_RE.test(String(v)) ? String(v) : (() => { throw new ValidationError('Invalid date'); })());
+  switch (kind) {
+    case 'stage': return { kind, data: { track, from: text(d.from), to: text(d.to) } };
+    case 'track': return { kind, data: { track, on: !!d.on } };
+    case 'deadline': return { kind, data: { track, to: date(d.to), auto: date(d.auto) } };
+    default: return { kind, data: { track, to: date(d.to) } };
+  }
+}

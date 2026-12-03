@@ -313,17 +313,22 @@ await visit('/views/card-back.html', false, async (page, errors) => {
 });
 
 // --- Fields: set up, fill in, visible fields, badges, table, views, CSV ----------
-const store = { boards: {}, cards: {}, views: [] };
+const store = { boards: {}, cards: {}, views: [], logs: {} };
 await context.route('https://trello-companies-house-proxy.kabooom.workers.dev/fields/**', async (route) => {
   const req = route.request();
   const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, PATCH, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Accept, Content-Type, Authorization' };
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
   const reply = (status, body) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) });
   if (req.headers().authorization !== 'Bearer test-token') return reply(401, { error: 'Authorise Keel first' });
-  const [, kind, id, sub] = new URL(req.url()).pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(views|sample))?/);
+  const [, kind, id, sub] = new URL(req.url()).pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(views|sample|log))?/);
   const body = req.postData() ? JSON.parse(req.postData()) : null;
   const boardOf = () => store.boards.b1 || { fields: [], updatedAt: 0 };
   if (sub === 'views') { store.views = body.views; return reply(200, { views: store.views }); }
+  if (sub === 'log') {
+    const list = (store.logs[id] = store.logs[id] || []);
+    if (req.method() === 'POST') { const ev = { at: Date.now(), member: 'Ann Example', kind: body.kind, data: body.data }; list.unshift(ev); return reply(200, { event: ev }); }
+    return reply(200, { events: list });
+  }
   if (kind === 'board' && req.method() === 'GET') return reply(200, { ...boardOf(), views: store.views, cards: store.cards });
   if (kind === 'board' && req.method() === 'PUT') {
     if (body.updatedAt !== boardOf().updatedAt) return reply(409, { error: 'Someone else changed the fields' });
@@ -541,7 +546,7 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
   await context.route('https://api.trello.com/1/cards/*/checklists**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
     body: JSON.stringify([{ id: 'k1', name: 'Year end', pos: 1, checkItems: [{ id: 'i1', name: 'Bank reconciled', state: 'complete', pos: 1 }, { id: 'i2', name: 'Accruals reviewed', state: 'incomplete', pos: 2 }, { id: 'i3', name: '↳ Wages accrual', state: 'incomplete', pos: 3 }] }]) }));
   await context.route('https://api.trello.com/1/cards/*/actions**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
-    body: JSON.stringify([1, 2, 3, 4, 5, 6].map((n) => ({ date: `2026-11-${String(20 - n).padStart(2, '0')}T10:00:00.000Z`, memberCreator: { fullName: 'Ann Example' }, data: { text: `Comment number ${n}` } }))) }));
+    body: JSON.stringify([1, 2, 3, 4, 5, 6].map((n) => ({ type: 'commentCard', date: `2026-11-${String(20 - n).padStart(2, '0')}T10:00:00.000Z`, memberCreator: { fullName: 'Ann Example' }, data: { text: `Comment number ${n}` } }))) }));
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
@@ -633,6 +638,46 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
   await page.close();
   errors.forEach((x) => problems.push(`print: ${x}`));
   console.log(`${errors.length ? '✗' : '✓'} print: handover layout editor`);
+}
+
+{ // Client stage changes are recorded and shown in the History tab with Trello's actions.
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  await page.addInitScript(() => { window.__token = 'test-token'; window.__autoSeed = true; });
+  await page.goto(`${BASE}/views/card-back.html`, { waitUntil: 'networkidle' });
+  await page.locator('.tabs button.tab', { hasText: 'Client stages' }).click();
+  await page.locator('select[aria-label="VAT return stage"]').selectOption('Review');
+  await page.waitForTimeout(400);
+  await page.locator('.track-picker button', { hasText: 'PAYE' }).click();
+  await page.waitForTimeout(400);
+  const acc = page.locator('input[aria-label="Year-end accounts deadline"]');
+  await acc.focus();
+  for (const k of '01152027') await page.keyboard.type(k);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  await page.locator('.track', { hasText: 'Year-end accounts' }).locator('button', { hasText: 'Use automatic' }).click();
+  await page.waitForTimeout(400);
+  const log = store.logs.c1 || [];
+  const kinds = log.map((e) => `${e.kind}:${e.data.track}`).reverse();
+  if (kinds.join(',') !== 'stage:vat,track:paye,deadline:accounts,deadline:accounts') errors.push(`changes not recorded: ${kinds.join(',')}`);
+  if (!log.some((e) => e.kind === 'stage' && e.data.from === 'In progress' && e.data.to === 'Review')) errors.push('stage move should record from and to');
+  await page.locator('.tabs button.tab', { hasText: 'History' }).click();
+  await page.locator('ul.log li').first().waitFor();
+  const lines = await page.locator('ul.log li').allTextContents();
+  for (const want of ['Ann Example moved VAT return from In progress to Review', 'Ann Example started tracking PAYE / payroll', 'set the Year-end accounts deadline to', 'set the Year-end accounts deadline back to automatic', 'commented']) {
+    if (!lines.some((l) => l.includes(want))) errors.push(`history is missing "${want}"`);
+  }
+  if (!lines[0].includes('Client stages')) errors.push('the newest entry (a stage change just now) should come first');
+  await page.locator('label', { hasText: 'Only client stage changes' }).locator('input').check();
+  const only = await page.locator('ul.log li').allTextContents();
+  if (only.length !== 4 || only.some((l) => l.includes('commented'))) errors.push(`filter should show only the 4 stage changes: ${only.length}`);
+  if (process.env.SHOTS) { await page.locator('label', { hasText: 'Only client stage changes' }).locator('input').uncheck(); await page.screenshot({ path: `${process.env.SHOTS}/history.png`, fullPage: true }); }
+  console.log(`  history: ${lines.length} entries, newest: ${lines[0].replace(/\s+/g, ' ').slice(0, 90)}`);
+  await page.close();
+  errors.forEach((x) => problems.push(`history: ${x}`));
+  console.log(`${errors.length ? '✗' : '✓'} history: client stage changes`);
 }
 
 { // Every field type from the gallery works on a card, in the table and in the export.

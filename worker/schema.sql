@@ -20,3 +20,14 @@ CREATE TABLE IF NOT EXISTS import_samples (
   created_at INTEGER NOT NULL,
   body       TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS card_log (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  card_id     TEXT NOT NULL,
+  board_id    TEXT NOT NULL,
+  at          INTEGER NOT NULL,
+  member_id   TEXT,
+  member_name TEXT,
+  kind        TEXT NOT NULL,             -- stage | track | deadline | changed
+  data        TEXT NOT NULL              -- JSON
+);
+CREATE INDEX IF NOT EXISTS card_log_card ON card_log(card_id, at);
