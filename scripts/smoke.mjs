@@ -641,6 +641,17 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
 }
 
 { // Client stage changes are recorded and shown in the History tab with Trello's actions.
+  const restored = [];
+  await context.route((url) => url.pathname.endsWith('/actions') && url.searchParams.get('filter') === 'updateCard:desc', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+    body: JSON.stringify([
+      { id: 'd2', type: 'updateCard', date: '2026-11-21T09:00:00.000Z', memberCreator: { fullName: 'Bea Example' }, data: { old: { desc: 'Client sends records by email.\n- bank statements\n- purchase invoices' } } },
+      { id: 'd1', type: 'updateCard', date: '2026-11-10T09:00:00.000Z', memberCreator: { fullName: 'Ann Example' }, data: { old: { desc: '' } } }]) }));
+  await context.route('https://api.trello.com/1/cards/c1', (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'PUT', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept' } });
+    restored.push(JSON.parse(req.postData() || '{}'));
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' });
+  });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
@@ -670,10 +681,27 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
     if (!lines.some((l) => l.includes(want))) errors.push(`history is missing "${want}"`);
   }
   if (!lines[0].includes('Client stages')) errors.push('the newest entry (a stage change just now) should come first');
-  await page.locator('label', { hasText: 'Only client stage changes' }).locator('input').check();
+  await page.locator('.history-filter button', { hasText: 'Client stages' }).click();
   const only = await page.locator('ul.log li').allTextContents();
   if (only.length !== 4 || only.some((l) => l.includes('commented'))) errors.push(`filter should show only the 4 stage changes: ${only.length}`);
-  if (process.env.SHOTS) { await page.locator('label', { hasText: 'Only client stage changes' }).locator('input').uncheck(); await page.screenshot({ path: `${process.env.SHOTS}/history.png`, fullPage: true }); }
+  // Description saves: differences between saves, full text, restore.
+  await page.locator('.history-filter button', { hasText: 'Description' }).click();
+  const descRows = await page.locator('ul.log li.desc-event').allTextContents();
+  if (descRows.length !== 2 || !descRows[0].includes('Bea Example edited the description') || !descRows[0].includes('+1 −1') || !descRows[1].includes('Ann Example added the description')) errors.push(`description saves wrong: ${descRows.join(' | ')}`);
+  await page.locator('ul.log li.desc-event').first().locator('button', { hasText: 'Show changes' }).click();
+  const ins = await page.locator('.diff ins').allTextContents();
+  const dels = await page.locator('.diff del').allTextContents();
+  if (ins.join('').trim() !== 'sales' || dels.join('').trim() !== 'purchase') errors.push(`diff wrong: +${JSON.stringify(ins)} -${JSON.stringify(dels)}`);
+  if (!(await page.locator('.diff-line', { hasText: 'Client sends records by email.' }).count())) errors.push('unchanged context line missing');
+  await page.locator('button', { hasText: 'Show the full text after this save' }).click();
+  if (!(await page.locator('.desc-full li', { hasText: 'sales invoices' }).count())) errors.push('full text after the save not shown');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/history.png`, fullPage: true });
+  const restoreBtn = page.locator('button', { hasText: 'Restore the text from before this save' });
+  await restoreBtn.click();
+  if (restored.length) errors.push('restore should ask for a second click');
+  await page.locator('button', { hasText: 'Click again to restore' }).click();
+  await page.waitForTimeout(300);
+  if (restored.length !== 1 || restored[0].desc !== 'Client sends records by email.\n- bank statements\n- purchase invoices') errors.push(`restore sent the wrong text: ${JSON.stringify(restored)}`);
   console.log(`  history: ${lines.length} entries, newest: ${lines[0].replace(/\s+/g, ' ').slice(0, 90)}`);
   await page.close();
   errors.forEach((x) => problems.push(`history: ${x}`));

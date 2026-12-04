@@ -301,3 +301,18 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .panel-tools { display: inline-flex; gap: 2px; } .panel-tools button { background: none; }
 .deadline-info { padding-top: 22px; } .deadline-info .linklike { padding: 0; font-size: 12px; }
 .log li.keel-event { background: #e9f2ff66; }
+
+/* History: description saves and their differences */
+.history-filter { margin-bottom: 6px; }
+.history-filter button { font-size: 12px; padding: 3px 10px; }
+.log li.desc-event { background: #f3f0ff66; }
+.diff-stats .plus { color: #216e4e; font-weight: 600; } .diff-stats .minus { color: #ae2e24; font-weight: 600; }
+.desc-detail { margin: 6px 0 4px; }
+.diff { border: 1px solid var(--line, #dcdfe4); border-radius: 4px; background: #fff; font-size: 12.5px; line-height: 1.5; padding: 4px 0; max-height: 360px; overflow: auto; }
+.diff-line { padding: 0 8px; white-space: pre-wrap; word-break: break-word; }
+.diff-line.changed { background: #fffbe6; }
+.diff ins { background: #dcfff1; color: #164b35; text-decoration: none; border-radius: 2px; }
+.diff del { background: #ffeceb; color: #ae2e24; text-decoration: line-through; border-radius: 2px; }
+.diff-skip { padding: 0 8px; color: var(--muted); font-style: italic; font-size: 11.5px; }
+.desc-full { margin-top: 6px; padding: 6px 10px; border-left: 3px solid #c377e0; background: #fafbfc; }
+.log .desc-detail li { border-bottom: 0; padding: 1px 0; } .log .desc-detail ul { list-style: disc; }

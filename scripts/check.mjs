@@ -279,6 +279,35 @@ assert.deepEqual(badgesFor([{ id: 'c', name: 'VAT', type: 'choice', badge: true,
   assert.deepEqual(P.sanitizeLayout(P.compactLayout(clean)), clean, 'compact form round-trips');
   assert.ok(JSON.stringify(P.compactLayout(clean)).length < 600, 'fits easily in board storage');
 }
+{ // Description history: differences and versions.
+  const D = await import('../public/js/lib/diff.js');
+  const ops = D.diffArrays(['a', 'b', 'c'], ['a', 'x', 'c']).map((o) => `${o.op}:${o.value}`);
+  assert.deepEqual(ops, ['eq:a', 'del:b', 'add:x', 'eq:c']);
+  const before = 'Debtors:\n- August sales missing\n- Sales not received?\nCreditors:\n- Wages';
+  const after = 'Debtors:\n- August and September sales missing\n- Sales not received?\nCreditors:\n- Wages\n- Accruals reversal?';
+  const lines = D.diffText(before, after);
+  assert.deepEqual(lines.map((l) => l.type), ['eq', 'change', 'eq', 'eq', 'eq', 'change']);
+  const first = lines[1].parts.filter((p) => p.op !== 'eq').map((p) => `${p.op}:${p.text}`);
+  assert.deepEqual(first, ['add:and September '], 'a small edit marks only the new words');
+  assert.equal(lines[5].parts.map((p) => p.text).join('').trim(), '- Accruals reversal?');
+  assert.deepEqual(D.diffStats(lines), { added: 5, removed: 0 });
+  assert.deepEqual(D.diffStats(D.diffText('one two three', 'one three')), { added: 0, removed: 1 });
+  assert.equal(D.diffText('same', 'same').every((l) => l.type === 'eq'), true);
+  // Versions from Trello actions: newest first; each "after" is the next save's "before".
+  const acts = [
+    { id: 'old', date: '2026-11-10T09:00:00Z', memberCreator: { fullName: 'Ann' }, data: { old: { desc: '' } } },
+    { id: 'new', date: '2026-11-20T09:00:00Z', memberCreator: { fullName: 'Bob' }, data: { old: { desc: 'v1' } } },
+    { id: 'other', date: '2026-11-15T09:00:00Z', data: { old: { name: 'x' } } }
+  ];
+  const v = D.descriptionVersions(acts, 'v2');
+  assert.deepEqual(v.map((x) => [x.id, x.who, x.before, x.after]), [['new', 'Bob', 'v1', 'v2'], ['old', 'Ann', '', 'v1']]);
+  // A long description with one change stays fast.
+  const big = Array.from({ length: 800 }, (_, i) => `line ${i} with some words`).join('\n');
+  const t0 = Date.now();
+  const bigDiff = D.diffText(big, big.replace('line 400 with', 'line 400 now with'));
+  assert.ok(Date.now() - t0 < 500, 'large descriptions diff quickly');
+  assert.equal(bigDiff.filter((l) => l.type === 'change').length, 1);
+}
 const { resolve, builtInDefaults, FEATURE_IDS } = await import('../public/js/lib/features.js');
 const d = builtInDefaults();
 assert.ok(FEATURE_IDS.every((id) => d[id] === true));

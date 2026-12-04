@@ -1,9 +1,11 @@
 // Card-back tab: card history. Trello's own actions (via REST) together with Keel
 // changes Trello does not record, such as client stage moves (Keel's database).
-import { cards as cardsApi, isAuthorized } from '../lib/trello-api.js';
+import { api as trello, cards as cardsApi, isAuthorized } from '../lib/trello-api.js';
+import { diffText, diffStats, descriptionVersions } from '../lib/diff.js';
+import { renderNotes } from '../lib/fields.js';
 import { api as fieldsApi } from '../lib/fields.js';
 import { TRACKS } from '../features/crm.js';
-import { el, clear, formatDate, formatDateTime, truncate } from '../lib/util.js';
+import { el, clear, formatDate, formatDateTime, truncate, setStatus } from '../lib/util.js';
 
 /** Plain-English line for a Keel history entry. */
 export function describeKeelEvent(e) {
@@ -19,7 +21,27 @@ export function describeKeelEvent(e) {
   }
 }
 
-let onlyStages = false;
+let show = 'all'; // 'all' | 'stages' | 'desc'
+const open = new Set(); // description saves expanded
+
+/** Word-level diff of two descriptions, unchanged lines folded down to 2 lines of context. */
+export function renderDiff(before, after) {
+  const lines = diffText(before, after);
+  const keep = new Set();
+  lines.forEach((l, i) => { if (l.type === 'change') for (let k = i - 2; k <= i + 2; k += 1) keep.add(k); });
+  const box = el('div', { class: 'diff' });
+  let skipped = 0;
+  const flushSkip = () => { if (skipped) { box.append(el('div', { class: 'diff-skip' }, `… ${skipped} unchanged line${skipped === 1 ? '' : 's'} …`)); skipped = 0; } };
+  lines.forEach((l, i) => {
+    if (l.type === 'eq' && !keep.has(i)) { skipped += 1; return; }
+    flushSkip();
+    if (l.type === 'eq') { box.append(el('div', { class: 'diff-line' }, l.text || ' ')); return; }
+    box.append(el('div', { class: 'diff-line changed' }, l.parts.map((p) => (p.op === 'add' ? el('ins', {}, p.text) : p.op === 'del' ? el('del', {}, p.text) : p.text))));
+  });
+  flushSkip();
+  if (!lines.some((l) => l.type === 'change')) box.append(el('div', { class: 'diff-skip' }, 'Only spacing changed.'));
+  return box;
+}
 
 export function describeAction(a, listName = () => '') {
   const d = a.data || {};
@@ -61,31 +83,75 @@ export default {
       root.append(el('p', { class: 'notice' }, 'Authorise the Power-Up (Power-Up menu → settings → Authorise) to load the card history.'));
       return;
     }
-    const [card, lists] = await Promise.all([t.card('id'), t.lists('id', 'name')]);
+    const [card, lists] = await Promise.all([t.card('id', 'desc'), t.lists('id', 'name')]);
     const listName = (id) => (lists.find((l) => l.id === id) || {}).name || 'another list';
-    const [actions, keel] = await Promise.all([
+    const [actions, descActions, keel] = await Promise.all([
       cardsApi.actions(t, card.id, 60),
+      // Description saves are fetched on their own so older ones are not pushed out by other activity.
+      trello(t, 'GET', `/cards/${card.id}/actions`, { filter: 'updateCard:desc', limit: 100 }).catch(() => []),
       fieldsApi.cardLog(t, card.id).then((r) => r.events || []).catch((err) => { console.warn('Keel history unavailable', err.message); return null; })
     ]);
+    const versions = descriptionVersions(descActions, card.desc);
+    const descIds = new Set(versions.map((v) => v.id));
     const rows = [
-      ...actions.map((a) => ({ at: new Date(a.date).getTime(), text: describeAction(a, listName), keel: false })),
-      ...(keel || []).map((e) => ({ at: e.at, text: describeKeelEvent(e), keel: true }))
+      ...actions.filter((a) => !descIds.has(a.id) && !(a.data && a.data.old && 'desc' in a.data.old)).map((a) => ({ at: new Date(a.date).getTime(), text: describeAction(a, listName), kind: 'trello' })),
+      ...versions.map((v, i) => ({ at: v.at, kind: 'desc', version: v, newest: i === 0 })),
+      ...(keel || []).map((e) => ({ at: e.at, text: describeKeelEvent(e), kind: 'stage' }))
     ].sort((a, b) => b.at - a.at);
-    const filter = el('label', { class: 'check-row', style: 'margin:0 0 6px' },
-      el('input', { type: 'checkbox', checked: onlyStages, onchange: (ev) => { onlyStages = ev.target.checked; draw(); } }), el('span', {}, 'Only client stage changes'));
+
+    const filters = el('div', { class: 'segmented history-filter', role: 'group', 'aria-label': 'Show' });
     const list = el('ul', { class: 'log' });
     const note = el('p', { class: 'muted' });
-    root.append(filter, list, note);
-    function draw() {
-      clear(list);
-      const shown = onlyStages ? rows.filter((r) => r.keel) : rows;
-      for (const r of shown) {
-        list.append(el('li', { class: r.keel ? 'keel-event' : '' }, el('small', { class: 'muted' }, formatDateTime(r.at)), ' — ',
-          r.keel ? el('span', { class: 'pill blue', title: 'Recorded by Keel' }, 'Client stages') : null, r.keel ? ' ' : null, r.text));
+    root.append(filters, list, note);
+
+    async function restore(v, button) {
+      if (button.dataset.confirm !== '1') { button.dataset.confirm = '1'; button.textContent = 'Click again to restore'; button.classList.add('danger'); return; }
+      button.disabled = true;
+      try {
+        await cardsApi.update(t, card.id, { desc: v.before });
+        setStatus('Description restored. The restore is in the history too, so it can be undone the same way.', 'success');
+        ctx.refresh();
+      } catch (err) { setStatus(err.message, 'error'); button.disabled = false; }
+    }
+
+    function descRow(r) {
+      const v = r.version;
+      const stats = diffStats(diffText(v.before, v.after));
+      const summary = !v.before.trim() ? 'added the description' : !v.after.trim() ? 'cleared the description' : 'edited the description';
+      const expanded = open.has(v.id);
+      const li = el('li', { class: 'desc-event' },
+        el('small', { class: 'muted' }, formatDateTime(v.at)), ' — ', el('span', { class: 'pill purple' }, 'Description'), ' ',
+        `${v.who} ${summary}`, ' ',
+        el('small', { class: 'diff-stats' }, stats.added ? el('span', { class: 'plus' }, `+${stats.added}`) : null, stats.removed ? el('span', { class: 'minus' }, ` −${stats.removed}`) : null, stats.added || stats.removed ? ' words ' : ''),
+        el('button', { class: 'small linklike', 'aria-expanded': String(expanded), onclick: () => { if (expanded) open.delete(v.id); else open.add(v.id); draw(); } }, expanded ? 'Hide changes' : 'Show changes'));
+      if (expanded) {
+        const full = el('div', { class: 'desc-full', hidden: true }, v.after.trim() ? renderNotes(v.after) : el('p', { class: 'muted' }, '(empty)'));
+        li.append(el('div', { class: 'desc-detail' },
+          renderDiff(v.before, v.after),
+          el('div', { class: 'row', style: 'margin-top:6px' },
+            el('button', { class: 'small', onclick: (e) => { full.hidden = !full.hidden; e.currentTarget.textContent = full.hidden ? 'Show the full text after this save' : 'Hide the full text'; if (ctx.fit) ctx.fit(); } }, 'Show the full text after this save'),
+            el('button', { class: 'small', title: 'Put back the description as it was before this save', onclick: (e) => restore(v, e.currentTarget) }, 'Restore the text from before this save')),
+          full));
       }
-      if (!shown.length) list.append(el('li', { class: 'muted' }, onlyStages ? 'No client stage changes recorded yet.' : 'No history yet.'));
+      return li;
+    }
+
+    function draw() {
+      clear(filters);
+      const counts = { all: rows.length, stages: rows.filter((r) => r.kind === 'stage').length, desc: rows.filter((r) => r.kind === 'desc').length };
+      for (const [id, label] of [['all', 'All'], ['stages', 'Client stages'], ['desc', 'Description']]) {
+        filters.append(el('button', { type: 'button', class: show === id ? 'on blue' : '', 'aria-pressed': String(show === id), onclick: () => { show = id; draw(); } }, `${label} (${counts[id]})`));
+      }
+      clear(list);
+      const shown = rows.filter((r) => show === 'all' || (show === 'stages' ? r.kind === 'stage' : r.kind === 'desc'));
+      for (const r of shown) {
+        if (r.kind === 'desc') { list.append(descRow(r)); continue; }
+        list.append(el('li', { class: r.kind === 'stage' ? 'keel-event' : '' }, el('small', { class: 'muted' }, formatDateTime(r.at)), ' — ',
+          r.kind === 'stage' ? el('span', { class: 'pill blue', title: 'Recorded by Keel' }, 'Client stages') : null, r.kind === 'stage' ? ' ' : null, r.text));
+      }
+      if (!shown.length) list.append(el('li', { class: 'muted' }, show === 'stages' ? 'No client stage changes recorded yet.' : show === 'desc' ? 'The description has not been changed yet.' : 'No history yet.'));
       clear(note);
-      note.append(el('small', {}, `The last ${actions.length} actions from Trello${keel ? ` and ${keel.length} client stage change${keel.length === 1 ? '' : 's'} recorded by Keel` : ''}.`));
+      note.append(el('small', {}, `The last ${actions.length} actions from Trello, ${versions.length} description save${versions.length === 1 ? '' : 's'}${keel ? ` and ${keel.length} client stage change${keel.length === 1 ? '' : 's'} recorded by Keel` : ''}.`));
       if (!keel) note.append(el('small', {}, ' Client stage changes could not be loaded right now.'));
       if (ctx && ctx.fit) ctx.fit();
     }
