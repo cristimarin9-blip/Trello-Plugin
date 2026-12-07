@@ -54,6 +54,7 @@ const MOCK = `
     bucket('board').scheduleLog = [{ at: Date.now(), card: 'Old card', what: 'Archive', ok: true }];
   };
   if (window.__autoSeed) window.__seed();
+  if (window.__initCompany) bucket('card').company = window.__initCompany;
 })();`;
 
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--directory', 'public'], { stdio: 'ignore' });
@@ -311,6 +312,30 @@ await visit('/views/card-back.html', false, async (page, errors) => {
   if (!/updated proxy worker/.test(status)) errors.push(`old worker should explain the update, got: ${status}`);
   console.log('  search flow: results', rows, '· saved', saved && saved.name, '· old worker:', status.slice(0, 60));
 });
+
+// Opening a card refreshes its Companies House details (unless checked in the last minute).
+for (const [label, age, expectCall] of [['stale', 3 * 86400000, true], ['just checked', 10000, false]]) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  await page.addInitScript((at) => { window.__initCompany = { number: 'SC000001', name: 'OLD NAME LTD', status: 'active', accountsDue: '2025-12-31', fetchedAt: at }; }, Date.now() - age);
+  const before = proxyCalls.length;
+  await page.goto(`${BASE}/views/card-back.html`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(300);
+  const called = proxyCalls.slice(before).some((u) => u.endsWith('/company/SC000001'));
+  const saved = await page.evaluate(() => window.__makeT().get('card', 'shared', 'company'));
+  if (called !== expectCall) errors.push(`${label}: lookup on open ${called ? 'made' : 'not made'}`);
+  if (expectCall) {
+    if (saved.name !== 'ACME (SCOTLAND) LTD' || saved.accountsDue !== '2026-12-31' || Date.now() - saved.fetchedAt > 60000) errors.push(`${label}: snapshot not refreshed: ${JSON.stringify(saved)}`);
+    await page.locator('.tabs button', { hasText: 'Company' }).click();
+    const text = await page.locator('#tab-body').textContent();
+    if (!text.includes('ACME (SCOTLAND) LTD') || text.includes('OLD NAME')) errors.push(`${label}: Company tab shows old details`);
+  } else if (saved.name !== 'OLD NAME LTD') errors.push(`${label}: snapshot changed without a lookup`);
+  errors.forEach((e) => problems.push(`company refresh on open: ${e}`));
+  console.log(`${errors.length ? '✗' : '✓'} company refresh on open (${label})`);
+  await page.close();
+}
 
 // --- Fields: set up, fill in, visible fields, badges, table, views, CSV ----------
 const store = { boards: {}, cards: {}, views: [], logs: {} };

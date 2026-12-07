@@ -162,7 +162,7 @@ Test it in a browser: `<worker-url>/company/00000006` should return JSON for a r
 
 Put the worker URL in `CH_PROXY_URL` in `public/js/config.js` and push to `main`; every board then uses it. (Keel's is already set to `https://trello-companies-house-proxy.kabooom.workers.dev`.) To use a different worker on one board only: Power-Up gear icon → **Settings** → **Proxy URL** → **Save settings**.
 
-Now open a client card → **Company** tab → type the company number and click **Look up**, or type part of the company name and click **Search**, then click the right company in the list. The card front gets badges for accounts, confirmation statement and estimated corporation-tax deadlines, coloured red/orange/yellow/green by proximity. Snapshots refresh automatically when a card is opened after 24 hours.
+Now open a client card → **Company** tab → type the company number and click **Look up**, or type part of the company name and click **Search**, then click the right company in the list. The card front gets badges for accounts, confirmation statement and estimated corporation-tax deadlines, coloured red/orange/yellow/green by proximity. The company details refresh automatically every time the card is opened.
 
 ---
 

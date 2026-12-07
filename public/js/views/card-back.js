@@ -4,8 +4,8 @@
 // one under another. Ctrl/Cmd/Shift-click a tab does the same in one step.
 import { initIframe, fit } from '../lib/iframe.js';
 import { cardFeatures } from '../lib/features.js';
-import { el, clear, byId } from '../lib/util.js';
-import company from '../tabs/company.js';
+import { el, clear, byId, setStatus } from '../lib/util.js';
+import company, { refreshOnOpen } from '../tabs/company.js';
 import fields from '../tabs/fields.js';
 import crm from '../tabs/crm.js';
 import subtasks from '../tabs/subtasks.js';
@@ -151,7 +151,16 @@ async function load() {
   if (!state.several) state.open = state.open.slice(0, 1);
   renderNav();
   await renderBody();
+  if (!openedRefresh && enabled.company) {
+    openedRefresh = true;
+    refreshOnOpen(t)
+      .then((saved) => (saved ? load() : null))
+      .catch((err) => setStatus(`Companies House not updated: ${err.message}`, 'info'));
+  }
 }
+
+// The card was just opened: bring its Companies House details up to date once.
+let openedRefresh = false;
 
 // t.render re-runs when pluginData on the card/board changes (e.g. another member edits it).
 t.render(load);

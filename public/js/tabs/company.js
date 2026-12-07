@@ -3,7 +3,9 @@ import { KEYS, CH_PROXY_URL } from '../config.js';
 import { get, set, remove, getSettings } from '../lib/storage.js';
 import { el, clear, formatDate, daysUntil, deadlineColor, monthsFromEnd, relativeTime, setStatus } from '../lib/util.js';
 
-const STALE_MS = 24 * 60 * 60 * 1000;
+// Opening the card refreshes the company from Companies House, unless it was checked this
+// recently (e.g. the card was closed and reopened straight away).
+const OPEN_REFRESH_MS = 60 * 1000;
 
 export function normaliseNumber(input) {
   const raw = String(input || '').toUpperCase().replace(/\s+/g, '');
@@ -72,6 +74,18 @@ async function proxyUrl(t) {
   const url = settings.chProxyUrl || CH_PROXY_URL;
   if (!url) throw new Error('Set the Companies House proxy URL in the Power-Up settings first (README step 6).');
   return url;
+}
+
+/**
+ * Called once each time the card is opened (card-back section loads): fetches the saved
+ * company again so its name, status and deadlines are current. Resolves true when saved.
+ */
+export async function refreshOnOpen(t) {
+  const company = await get(t, 'card', KEYS.company);
+  if (!company || !company.number || Date.now() - (company.fetchedAt || 0) < OPEN_REFRESH_MS) return false;
+  const data = await fetchCompany(await proxyUrl(t), company.number);
+  await set(t, 'card', KEYS.company, toSnapshot(data));
+  return true;
 }
 
 async function lookup(t, number, root, ctx) {
@@ -175,11 +189,6 @@ export default {
       root.append(el('h3', {}, 'Officers'));
       root.append(el('ul', { class: 'card-list' }, company.officers.map((o) => el('li', {}, el('span', { class: 'grow' }, o.n), el('small', {}, `${o.r}${o.a ? ` · since ${formatDate(o.a)}` : ''}`)))));
     }
-    root.append(el('p', { class: 'muted' }, el('small', {}, `Last checked ${relativeTime(company.fetchedAt)}`)));
-
-    if (Date.now() - (company.fetchedAt || 0) > STALE_MS) {
-      // Silent refresh when the snapshot is older than a day.
-      lookup(t, company.number, root, ctx).catch((err) => setStatus(`Auto-refresh skipped: ${err.message}`, 'info'));
-    }
+    root.append(el('p', { class: 'muted' }, el('small', {}, `Last checked ${relativeTime(company.fetchedAt)} · updates each time the card is opened`)));
   }
 };
