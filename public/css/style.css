@@ -373,3 +373,14 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .check-item.dragging { position: relative; z-index: 2; background: #e9f2ff; border-radius: 4px; box-shadow: 0 2px 8px rgba(9, 30, 66, .2); }
 .check-item.dragging .drag-grip { cursor: grabbing; }
 .drop-line { position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--blue); pointer-events: none; z-index: 3; box-shadow: 0 0 0 1px #fff; }
+
+/* Checklist filter and sort bar. */
+.check-toolbar { gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.check-toolbar .grow { flex: 1 1 140px; min-width: 120px; }
+.check-toolbar .check-search { width: 100%; }
+.check-toolbar select { width: auto; max-width: 100%; }
+.check-sortbar { gap: 6px; flex-wrap: wrap; margin: -2px 0 6px; align-items: center; }
+.check-showing { margin-left: 10px; font-weight: 400; color: var(--muted); }
+.check-item.context .name { color: var(--muted); font-style: italic; }
+.check-item .drag-grip.off, .check-item:hover .drag-grip.off { opacity: .15; cursor: default; }
+.check-none { margin: 4px 0; font-size: 13px; }

@@ -37,7 +37,8 @@ export const KEYS = {
   settings: 'settings',      // board/shared : { chProxyUrl, cardBadges: { badgeId: bool }, defaults: { featureId: bool } }
   scheduleLog: 'scheduleLog', // board/shared : last executed scheduled actions
   handover: 'handover',      // card/shared  : handover note printed by Print / handover (≤1000 chars)
-  printLayout: 'printLayout' // board/shared : default print layout (compact)
+  printLayout: 'printLayout', // board/shared : default print layout (compact)
+  checkSort: 'checkSort'     // card/shared  : { checklistId: sort } checklists kept sorted automatically
 };
 
 // Trello limits each (scope, visibility) bucket to 4096 characters of JSON.

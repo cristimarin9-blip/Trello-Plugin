@@ -22,7 +22,7 @@ for (const file of files) {
 
 // Pure-logic unit checks (no Trello needed).
 const { daysUntil, addMonths, monthsFromEnd, deadlineColor } = await import('../public/js/lib/util.js');
-const { numberItems, depthOf, withDepth, CHECK_STATES, itemState, stateChange, blockEnd, dropPositions } = await import('../public/js/tabs/checklist.js');
+const { numberItems, depthOf, withDepth, CHECK_STATES, itemState, stateChange, blockEnd, dropPositions, sortItems, filterItems, orderPositions } = await import('../public/js/tabs/checklist.js');
 { // Drag to reorder: an item moves with its sub-points; positions land between the neighbours.
   const items = [['a', 0, 100], ['b', 0, 200], ['b1', 1, 300], ['b2', 2, 400], ['c', 0, 500], ['d', 0, 600]].map(([id, depth, pos]) => ({ id, depth, pos }));
   assert.equal(blockEnd(items, 1), 4, 'b with b1 and b2');
@@ -38,6 +38,32 @@ const { numberItems, depthOf, withDepth, CHECK_STATES, itemState, stateChange, b
   assert.equal(order(dropPositions(items, 4, 1, 1)), 'a c b b1 b2 d');
   assert.equal(order(dropPositions(items, 0, 1, 3)), 'b b1 b2 a c d', 'rest = b b1 b2 c d; before c');
   assert.equal(order(dropPositions(items, 0, 1, 4)), 'b b1 b2 c a d', 'before d');
+}
+{ // Checklist sorting and filtering: sub-points stay under their item.
+  const by = (id) => CHECK_STATES.find((s) => s.id === id);
+  const st = { a: 'waiting', b2: 'almost', c: 'done' };
+  const items = [['a', 'Step 10', 0, 'incomplete'], ['b', 'Step 2', 0, 'incomplete'], ['b1', 'zeta', 1, 'incomplete'], ['b2', 'alpha', 1, 'incomplete'], ['c', 'Bank', 0, 'complete'], ['d', 'apple', 0, 'incomplete']]
+    .map(([id, text, depth, state], k) => ({ id, text, depth, state, pos: (k + 1) * 100 }));
+  const stateOf = (it) => (it.state === 'complete' ? by('done') : st[it.id] ? by(st[it.id]) : null);
+  const ids = (list) => list.map((it) => it.id).join(' ');
+  assert.equal(ids(sortItems(items, 'manual')), 'a b b1 b2 c d');
+  assert.equal(ids(sortItems(items, 'az')), 'd c b b2 b1 a', 'natural numbers: Step 2 before Step 10; sub-points sorted under b');
+  assert.equal(ids(sortItems(items, 'za')), 'a b b1 b2 c d');
+  assert.equal(ids(sortItems(items, 'open')), 'a b b1 b2 d c');
+  assert.equal(ids(sortItems(items, 'state', stateOf)), 'a b b2 b1 d c', 'waiting, then no state, then done; almost before none among sub-points');
+  const f = (opts) => { const r = filterItems(items, opts, stateOf); return [ids(items.filter((it) => r.visible.has(it.id))), r.matched.size]; };
+  assert.deepEqual(f({}), ['a b b1 b2 c d', 6]);
+  assert.deepEqual(f({ q: 'ALPHA' }), ['b b2', 1], 'a matching sub-point brings its parent');
+  assert.deepEqual(f({ show: 'done' }), ['c', 1]);
+  assert.deepEqual(f({ show: 'open' }), ['a b b1 b2 d', 5]);
+  assert.deepEqual(f({ show: 'none' }), ['b b1 d', 3]);
+  assert.deepEqual(f({ show: 'state:almost' }), ['b b2', 1]);
+  assert.deepEqual(f({ q: 'step', show: 'state:waiting' }), ['a', 1]);
+  assert.deepEqual(orderPositions(items, items), [], 'already in order');
+  const sorted = sortItems(items, 'az');
+  const moves = orderPositions(items, sorted);
+  const after = items.map((it) => ({ ...it, pos: (moves.find((m) => m.id === it.id) || it).pos })).sort((x, y) => x.pos - y.pos);
+  assert.equal(ids(after), ids(sorted), 'saved positions give the sorted order');
 }
 { // Checklist tick states: Trello's tick wins when it disagrees with the saved state.
   const W = await import('../worker/src/fields.js');

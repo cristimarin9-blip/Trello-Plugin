@@ -1041,6 +1041,57 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
     await page.waitForTimeout(200);
     if (moves.length) errors.push(`a drop in place saved ${JSON.stringify(moves)}`);
   }
+  // Filter and sort.
+  {
+    const names = async () => (await page.locator('.check-item .name').allTextContents()).join(' / ');
+    const sortBy = (v) => page.locator('select[aria-label=Sort]').selectOption(v);
+    await page.locator('.check-search').fill('payslip');
+    if (await names() !== 'Kassim, Tawfik / Payslips received') errors.push(`search: ${await names()}`);
+    if (!(await row('Kassim').getAttribute('class')).includes('context')) errors.push('the parent of a match should show as context');
+    if ((await page.locator('.check-showing').textContent()) !== 'showing 1 of 5') errors.push(`showing: ${await page.locator('.check-showing').textContent()}`);
+    if (!(await page.locator('.drag-grip.off').count())) errors.push('dragging should be off while filtered');
+    await page.locator('.check-search').fill('nobody');
+    if (!(await page.locator('.check-none').count())) errors.push('no "No items match" message');
+    await page.locator('.check-search').fill('');
+    await page.locator('select[aria-label=Show]').selectOption('done');
+    const doneRows = await page.locator('.check-item').count();
+    if (doneRows !== await page.locator('.check-item.done').count() || !(await row('Gallagher').count())) errors.push(`show done: ${await names()}`);
+    await page.locator('.check-toolbar button', { hasText: 'Clear' }).click();
+    if ((await page.locator('.check-item').count()) !== 5) errors.push('Clear should show every item');
+    if (process.env.SHOTS) { await page.setViewportSize({ width: 620, height: 600 }); await page.locator('.check-search').fill('payslip'); await page.screenshot({ path: `${process.env.SHOTS}/checklist-filter.png`, clip: { x: 0, y: 0, width: 620, height: 220 } }); await page.locator('.check-search').fill(''); }
+    // A–Z just changes the view, until "Save this order".
+    moves.length = 0;
+    await sortBy('az');
+    if (await names() !== 'Cunnington, Alun / Gallagher, Ian / Kassim, Tawfik / Payslips received / Tomkins, Royston') errors.push(`A–Z: ${await names()}`);
+    if (moves.length) errors.push('sorting the view should not save');
+    await page.locator('.check-sortbar button', { hasText: 'Save this order' }).click();
+    await page.waitForTimeout(500);
+    const trelloOrder = () => [...items].sort((a, b) => a.pos - b.pos).map((x) => x.name).join(' / ');
+    if (trelloOrder() !== 'Cunnington, Alun / Gallagher, Ian / Kassim, Tawfik / ↳ Payslips received / Tomkins, Royston') errors.push(`saved order: ${trelloOrder()}`);
+    if (await page.locator('.check-sortbar button', { hasText: 'Save this order' }).count()) errors.push('"Save this order" should go once saved');
+    // Keep sorted Z–A: saved on the card, applied now and on every render.
+    await sortBy('za');
+    await page.locator('.check-sortbar button', { hasText: 'Keep sorted: Name Z–A' }).click();
+    await page.locator('.check-sortbar', { hasText: 'Kept sorted: Name Z–A' }).waitFor();
+    const keep = await page.evaluate(() => window.__makeT().get('card', 'shared', 'checkSort'));
+    if (JSON.stringify(keep) !== '{"k9":"za"}') errors.push(`checkSort: ${JSON.stringify(keep)}`);
+    if (trelloOrder() !== 'Tomkins, Royston / Kassim, Tawfik / ↳ Payslips received / Gallagher, Ian / Cunnington, Alun') errors.push(`kept order: ${trelloOrder()}`);
+    await page.locator('.check-toolbar button', { hasText: 'Clear' }).click();
+    if (await names() !== 'Tomkins, Royston / Kassim, Tawfik / Payslips received / Gallagher, Ian / Cunnington, Alun') errors.push(`kept order shown: ${await names()}`);
+    if ((await page.locator('.drag-grip.off').count()) !== 5) errors.push('dragging should be off while kept sorted');
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/checklist-kept.png`, clip: { x: 0, y: 0, width: 620, height: 300 } });
+    // A new name out of order is put right on the next render.
+    items.push({ id: I(6), name: 'Zebedee, Ann', state: 'incomplete', pos: 99999 });
+    moves.length = 0;
+    await page.evaluate(() => window.__render());
+    await page.waitForTimeout(600);
+    if (trelloOrder().split(' / ')[0] !== 'Zebedee, Ann') errors.push(`re-sorted on render: ${trelloOrder()}`);
+    await page.locator('.check-sortbar button', { hasText: 'Stop' }).click();
+    await page.waitForTimeout(400);
+    if (JSON.stringify(await page.evaluate(() => window.__makeT().get('card', 'shared', 'checkSort'))) !== '{}') errors.push('Stop should clear checkSort');
+    if (await page.locator('.drag-grip.off').count()) errors.push('dragging should be back after Stop');
+    items.pop();
+  }
   if (process.env.SHOTS) {
     await row('Cunnington').locator('.check-caret').click();
     await page.screenshot({ path: `${process.env.SHOTS}/checklist-states.png` });

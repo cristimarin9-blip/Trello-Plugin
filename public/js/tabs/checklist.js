@@ -9,6 +9,8 @@ import { api as fieldsApi, COLORS, newId } from '../lib/fields.js';
 import { TICK_ICONS } from '../lib/field-styles.js';
 import { tickBox } from '../lib/field-ui.js';
 import { el, clear, setStatus } from '../lib/util.js';
+import { KEYS } from '../config.js';
+import { get, set } from '../lib/storage.js';
 
 /**
  * Default tick states, used until the board defines its own (▾ → Edit states). "complete"
@@ -68,6 +70,83 @@ export function numberItems(items) {
     return counters.join('.');
   });
 }
+
+// --- Sorting and filtering -------------------------------------------------------------
+
+export const SORTS = { manual: 'Checklist order', az: 'Name A–Z', za: 'Name Z–A', state: 'By state', open: 'Open first' };
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+/**
+ * Items (with depth) in `mode` order. Sub-points stay under their item and are sorted among
+ * their siblings; ties keep the checklist order. stateOf(item) gives the item's tick state.
+ * By state: open states in the board's order, then items with no state, then done ones.
+ */
+export function sortItems(items, mode, stateOf = () => null, defs = CHECK_STATES) {
+  if (!SORTS[mode] || mode === 'manual') return items;
+  const open = defs.filter((s) => !s.complete);
+  const closed = defs.filter((s) => s.complete);
+  const rank = (it) => {
+    const s = stateOf(it);
+    if (!s) return it.state === 'complete' ? open.length + 1 : open.length;
+    return s.complete ? open.length + 1 + closed.indexOf(s) : open.indexOf(s);
+  };
+  const cmp = {
+    az: (a, b) => collator.compare(a.text, b.text),
+    za: (a, b) => collator.compare(b.text, a.text),
+    state: (a, b) => rank(a) - rank(b),
+    open: (a, b) => (a.state === 'complete') - (b.state === 'complete')
+  }[mode];
+  const roots = [];
+  const stack = [];
+  items.forEach((it, idx) => {
+    const node = { it, idx, kids: [] };
+    while (stack.length && stack[stack.length - 1].it.depth >= it.depth) stack.pop();
+    (stack.length ? stack[stack.length - 1].kids : roots).push(node);
+    stack.push(node);
+  });
+  const walk = (nodes) => [...nodes].sort((a, b) => cmp(a.it, b.it) || a.idx - b.idx).flatMap((n) => [n.it, ...walk(n.kids)]);
+  return walk(roots);
+}
+
+/**
+ * Which items to show for a search text and a "show" choice (all, open, done, none = no
+ * state, or state:<id>). A sub-point that matches brings its parents along for context.
+ * Returns { visible: Set<id>, matched: Set<id> }.
+ */
+export function filterItems(items, { q = '', show = 'all' } = {}, stateOf = () => null) {
+  const needle = q.trim().toLowerCase();
+  const fits = (it) => {
+    if (needle && !it.text.toLowerCase().includes(needle)) return false;
+    if (show === 'open') return it.state !== 'complete';
+    if (show === 'done') return it.state === 'complete';
+    if (show === 'none') return !stateOf(it) && it.state !== 'complete';
+    if (show.startsWith('state:')) { const s = stateOf(it); return !!s && s.id === show.slice(6); }
+    return true;
+  };
+  const matched = new Set(items.filter(fits).map((it) => it.id));
+  const visible = new Set(matched);
+  items.forEach((it, i) => {
+    if (!matched.has(it.id)) return;
+    let depth = it.depth;
+    for (let j = i - 1; j >= 0 && depth > 0; j -= 1) if (items[j].depth < depth) { visible.add(items[j].id); depth = items[j].depth; }
+  });
+  return { visible, matched };
+}
+
+/** Trello positions that put `items` in the order of `sorted`; [] when already in that order. */
+export function orderPositions(items, sorted) {
+  if (items.every((it, k) => sorted[k] === it)) return [];
+  return sorted.map((it, k) => ({ id: it.id, pos: (k + 1) * 1024 })).filter((c, k) => sorted[k].pos !== c.pos);
+}
+
+// Per person (this browser): the sort and "show" choice, the same on every card.
+const VIEW_KEY = 'keel:checklist-view';
+const view = (() => {
+  try { const v = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}'); return { q: '', show: typeof v.show === 'string' ? v.show : 'all', sort: SORTS[v.sort] ? v.sort : 'manual' }; } catch { return { q: '', show: 'all', sort: 'manual' }; }
+})();
+const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ show: view.show, sort: view.sort })); } catch { /* private mode */ } };
+// Checklists sorted automatically in this window, so a failed save is not retried in a loop.
+const autoSorted = new Map();
 
 /** Index just after an item's sub-points: an item and its sub-points move together. */
 export function blockEnd(items, i) {
@@ -170,24 +249,84 @@ export default {
     const DONE = defs.find((d) => d.id === 'done') || CHECK_STATES[0];
     checklists.sort((a, b) => a.pos - b.pos);
     if (!checklists.length) root.append(el('p', { class: 'muted' }, 'No checklists on this card yet. Add one in Trello, or apply a routine.'));
+    const keep = (await get(t, 'card', KEYS.checkSort)) || {};
+    const stateOf = (it) => itemState(it, states[it.id], defs);
 
     const act = async (fn, okMessage) => {
       try { await fn(); if (okMessage) setStatus(okMessage, 'success'); await ctx.refresh(); } catch (err) { setStatus(err.message, 'error'); }
     };
 
+    // Saves an order into Trello (one PUT per item that moves).
+    const saveOrder = async (changes) => {
+      for (let k = 0; k < changes.length; k += 6) {
+        await Promise.all(changes.slice(k, k + 6).map((c) => cardsApi.updateCheckItem(t, card.id, c.id, { pos: c.pos })));
+      }
+    };
+    const setKeep = async (checklistId, mode) => {
+      const next = { ...((await get(t, 'card', KEYS.checkSort)) || {}) };
+      if (mode) next[checklistId] = mode; else delete next[checklistId];
+      // Only checklists still on the card, so the stored map stays small.
+      for (const id of Object.keys(next)) if (!checklists.some((c) => c.id === id)) delete next[id];
+      await set(t, 'card', KEYS.checkSort, next);
+    };
+
+    // Toolbar: search, show, sort. Changing them redraws the lists without reloading.
+    const listsBox = el('div');
+    if (checklists.length) {
+      const search = el('input', { type: 'search', class: 'check-search', placeholder: 'Filter items…', 'aria-label': 'Filter checklist items', value: view.q,
+        oninput: () => { view.q = search.value; drawLists(); } });
+      const show = el('select', { 'aria-label': 'Show', onchange: () => { view.show = show.value; saveView(); drawLists(); } },
+        [['all', 'All items'], ['open', 'Open items'], ['done', 'Done items'], ['none', 'Open, no state']].map(([v, l]) => el('option', { value: v, selected: view.show === v }, l)),
+        el('optgroup', { label: 'With state' }, defs.map((s) => el('option', { value: `state:${s.id}`, selected: view.show === `state:${s.id}` }, `${s.icon} ${s.label}`))));
+      const sort = el('select', { 'aria-label': 'Sort', onchange: () => { view.sort = sort.value; saveView(); drawLists(); } },
+        Object.entries(SORTS).map(([v, l]) => el('option', { value: v, selected: view.sort === v }, `Sort: ${l}`)));
+      const reset = el('button', { class: 'small', title: 'Show every item in checklist order', onclick: () => { view.q = ''; view.show = 'all'; view.sort = 'manual'; search.value = ''; show.value = 'all'; sort.value = 'manual'; saveView(); drawLists(); } }, 'Clear');
+      root.append(el('div', { class: 'row check-toolbar' }, el('div', { class: 'grow' }, search), show, sort, reset));
+    }
+    root.append(listsBox);
+
+    const drawLists = () => {
+    clear(listsBox);
+    const filtering = !!(view.q.trim() || view.show !== 'all');
     for (const checklist of checklists) {
       const items = [...(checklist.checkItems || [])].sort((a, b) => a.pos - b.pos).map((i) => ({ ...i, ...depthOf(i.name) }));
       const numbers = numberItems(items);
       const done = items.filter((i) => i.state === 'complete').length;
+      const auto = SORTS[keep[checklist.id]] && keep[checklist.id] !== 'manual' ? keep[checklist.id] : null;
+      // Kept sorted: put Trello's order right (once per order, so a failed save does not loop).
+      if (auto) {
+        const want = orderPositions(items, sortItems(items, auto, stateOf, defs));
+        const sig = want.map((c) => c.id).join(',');
+        if (want.length && autoSorted.get(checklist.id) !== sig) {
+          autoSorted.set(checklist.id, sig);
+          act(() => saveOrder(want), `${checklist.name}: sorted (${SORTS[auto]})`);
+        }
+      }
+      const mode = view.sort !== 'manual' ? view.sort : 'manual';
+      const shownOrder = sortItems(items, mode, stateOf, defs);
+      const { visible, matched } = filterItems(items, view, stateOf);
+      const canDrag = mode === 'manual' && !filtering && !auto;
       // How many items are in each state other than Done, e.g. "⏳ 3  ◕ 1".
-      const counts = defs.filter((s) => s.id !== 'done').map((s) => [s, items.filter((it) => itemState(it, states[it.id], defs) === s).length]).filter(([, n]) => n);
-      root.append(el('h3', {}, `${checklist.name} `, el('small', {}, `${done}/${items.length}`),
-        counts.length ? el('span', { class: 'check-counts' }, counts.map(([s, n]) => el('span', { title: s.label }, tickBox(s), ` ${n}`))) : null));
+      const counts = defs.filter((s) => s.id !== 'done').map((s) => [s, items.filter((it) => stateOf(it) === s).length]).filter(([, n]) => n);
+      listsBox.append(el('h3', {}, `${checklist.name} `, el('small', {}, `${done}/${items.length}`),
+        counts.length ? el('span', { class: 'check-counts' }, counts.map(([s, n]) => el('span', { title: s.label }, tickBox(s), ` ${n}`))) : null,
+        filtering ? el('small', { class: 'check-showing' }, `showing ${matched.size} of ${items.length}`) : null));
+      // Sorting: save the shown order, or keep the checklist sorted automatically.
+      const sortBar = [];
+      if (auto) {
+        sortBar.push(el('span', { class: 'pill blue' }, `↻ Kept sorted: ${SORTS[auto]}`),
+          el('button', { class: 'small', onclick: () => act(() => setKeep(checklist.id, null), 'Automatic sorting turned off') }, 'Stop'));
+      } else if (mode !== 'manual') {
+        const changes = orderPositions(items, shownOrder);
+        if (changes.length) sortBar.push(el('button', { class: 'small', title: 'Change the order in Trello to the one shown', onclick: () => act(() => saveOrder(changes), 'Order saved') }, `Save this order`));
+        sortBar.push(el('button', { class: 'small', title: 'Sort now and again whenever items are added or change', onclick: () => act(async () => { await setKeep(checklist.id, mode); if (changes.length) await saveOrder(changes); }, `Kept sorted: ${SORTS[mode]}`) }, `Keep sorted: ${SORTS[mode]}`));
+      }
+      if (sortBar.length) listsBox.append(el('div', { class: 'row check-sortbar' }, ...sortBar));
       const container = el('div', { class: 'check-rows' });
       const rowEls = [];
       // Drag the ⠿ grip (mouse or finger) to move an item, with its sub-points, up or down.
       const startDrag = (e, i) => {
-        if (e.button) return;
+        if (e.button || !canDrag) return;
         e.preventDefault();
         root.querySelectorAll('.check-menu').forEach((m) => m.remove());
         const grip = e.currentTarget;
@@ -231,9 +370,11 @@ export default {
         grip.addEventListener('pointerup', onUp);
         grip.addEventListener('pointercancel', onCancel);
       };
-      items.forEach((item, i) => {
-        const st = itemState(item, states[item.id], defs);
-        const row = el('div', { class: `check-item${item.state === 'complete' ? ' done' : ''}${st && st.complete && st.id !== 'done' ? ' na' : ''}`, style: `padding-left:${item.depth * 18}px` });
+      shownOrder.forEach((item) => {
+        if (!visible.has(item.id)) return;
+        const i = items.indexOf(item);
+        const st = stateOf(item);
+        const row = el('div', { class: `check-item${item.state === 'complete' ? ' done' : ''}${st && st.complete && st.id !== 'done' ? ' na' : ''}${matched.has(item.id) ? '' : ' context'}`, style: `padding-left:${item.depth * 18}px` });
         const setState = (state) => act(async () => {
           const change = stateChange(item, states[item.id], state);
           await Promise.all([
@@ -264,8 +405,8 @@ export default {
             ctx.fit();
           } }, '▾');
         const tools = el('span', { class: 'tools' },
-          el('button', { class: 'icon', title: 'Move up', disabled: i === 0, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { pos: positionBetween(items[i - 2], items[i - 1]) })) }, '▲'),
-          el('button', { class: 'icon', title: 'Move down', disabled: i === items.length - 1, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { pos: positionBetween(items[i + 1], items[i + 2]) })) }, '▼'),
+          el('button', { class: 'icon', title: canDrag ? 'Move up' : 'Clear the filter and sort (and stop automatic sorting) to move items', disabled: !canDrag || i === 0, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { pos: positionBetween(items[i - 2], items[i - 1]) })) }, '▲'),
+          el('button', { class: 'icon', title: canDrag ? 'Move down' : 'Clear the filter and sort (and stop automatic sorting) to move items', disabled: !canDrag || i === items.length - 1, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { pos: positionBetween(items[i + 1], items[i + 2]) })) }, '▼'),
           el('button', { class: 'icon', title: 'Outdent', disabled: item.depth === 0, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { name: withDepth(item.text, item.depth - 1) })) }, '⇤'),
           el('button', { class: 'icon', title: 'Indent (make sub-point)', disabled: i === 0 || item.depth >= 3, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { name: withDepth(item.text, item.depth + 1) })) }, '⇥'),
           el('button', { class: 'icon', title: 'Add sub-point below', onclick: () => {
@@ -278,19 +419,24 @@ export default {
           } }, '+'),
           el('button', { class: 'icon', title: 'Delete', onclick: () => { if (window.confirm(`Delete "${item.text}"?`)) act(() => checklistsApi.deleteItem(t, checklist.id, item.id)); } }, '✕')
         );
-        const grip = el('span', { class: 'drag-grip', title: 'Drag to move (sub-points move with it)', 'aria-hidden': 'true', onpointerdown: (e) => startDrag(e, i) }, '⠿');
+        const grip = canDrag ? el('span', { class: 'drag-grip', title: 'Drag to move (sub-points move with it)', 'aria-hidden': 'true', onpointerdown: (e) => startDrag(e, i) }, '⠿')
+          : el('span', { class: 'drag-grip off', title: auto ? 'Kept sorted automatically: press Stop to move items by hand' : 'Clear the filter and sort to drag items', 'aria-hidden': 'true' }, '⠿');
         rowEls.push(row);
         row.append(...[grip, tick, caret, el('span', { class: 'num' }, numbers[i]), el('span', { class: 'name' }, item.text),
           st && !st.complete ? el('span', { class: `pill ${st.color} check-state` }, st.label) : null, tools].filter(Boolean));
         container.append(row);
       });
-      const add = el('input', { type: 'text', placeholder: 'Add item… (start with ↳ for a sub-point)' });
+      if (!visible.size && items.length) container.append(el('p', { class: 'muted check-none' }, 'No items match the filter.'));
+      const add = el('input', { type: 'text', placeholder: auto ? `Add item… (sorted into place: ${SORTS[auto]})` : 'Add item… (start with ↳ for a sub-point)' });
       add.onkeydown = (e) => {
         if (e.key === 'Enter' && add.value.trim()) act(() => checklistsApi.addItem(t, checklist.id, add.value.trim()), 'Item added');
       };
       container.append(el('div', { style: 'margin:4px 0 10px' }, add));
-      root.append(container);
+      listsBox.append(container);
     }
+    ctx.fit();
+    };
+    drawLists();
     // ▾ → Edit states… (or the button below) opens the board's state editor in place of the lists.
     const editorSlot = el('div');
     const openEditor = () => {
@@ -301,6 +447,6 @@ export default {
     };
     if (!saved.error) root.append(el('div', { class: 'row' }, el('button', { class: 'small', onclick: openEditor }, '✎ Edit tick states')), editorSlot);
     if (saved.error) root.append(el('p', { class: 'muted' }, el('small', {}, `Tick states (waiting, almost complete…) are unavailable right now: ${saved.error}`)));
-    root.append(el('p', { class: 'muted' }, el('small', {}, 'Click a box to tick it; click ▾ beside it for other states (change them with ✎ Edit tick states). Drag ⠿ to reorder. Hover an item for move / indent / sub-point tools. Sub-points are stored as "↳ " prefixes so they also read correctly in Trello\'s own checklist view.')));
+    root.append(el('p', { class: 'muted' }, el('small', {}, 'Click a box to tick it; click ▾ beside it for other states (change them with ✎ Edit tick states). Drag ⠿ to reorder. Filter and sort with the bar at the top; "Keep sorted" re-sorts the checklist whenever items are added or change. Hover an item for move / indent / sub-point tools. Sub-points are stored as "↳ " prefixes so they also read correctly in Trello\'s own checklist view.')));
   }
 };
