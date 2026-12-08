@@ -7,7 +7,7 @@
 import { cards as cardsApi, checklists as checklistsApi, isAuthorized } from '../lib/trello-api.js';
 import { api as fieldsApi, COLORS, newId } from '../lib/fields.js';
 import { TICK_ICONS } from '../lib/field-styles.js';
-import { tickBox } from '../lib/field-ui.js';
+import { tickBox, iconSelect } from '../lib/field-ui.js';
 import { el, clear, setStatus } from '../lib/util.js';
 import { KEYS } from '../config.js';
 import { get, set } from '../lib/storage.js';
@@ -238,8 +238,7 @@ function stateEditor(t, { boardDefs, cardDefs, custom, cardId, scope: startScope
       let sw = tickBox(s);
       const redraw = () => { const next = tickBox(s); sw.replaceWith(next); sw = next; };
       const label = el('input', { type: 'text', maxlength: '40', value: s.label, placeholder: `State ${k + 1}`, 'aria-label': 'State name', oninput: () => { s.label = label.value; } });
-      const icons = TICK_ICONS.includes(s.icon) ? TICK_ICONS : [s.icon || '✓', ...TICK_ICONS];
-      const icon = el('select', { class: 'tick-icon-select', 'aria-label': 'Icon', onchange: () => { s.icon = icon.value; redraw(); } }, icons.map((c) => el('option', { value: c, selected: c === (s.icon || '✓') }, c)));
+      const icon = iconSelect(s.icon, (v) => { s.icon = v; redraw(); });
       const color = el('select', { 'aria-label': 'Colour', onchange: () => { s.color = color.value; redraw(); } }, COLORS.map((c) => el('option', { value: c, selected: c === s.color }, c)));
       const complete = el('input', { type: 'checkbox', checked: !!s.complete, disabled: done, onchange: () => { s.complete = complete.checked; } });
       list.append(el('div', { class: 'row nowrap opt-row' }, sw, el('div', { class: 'grow' }, label), icon, color,

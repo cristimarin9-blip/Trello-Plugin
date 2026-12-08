@@ -2,7 +2,7 @@
 // label position, colours). Used by the card's Fields tab, the live preview and
 // gallery in Manage fields, and inline editing in the table.
 import { TYPES, isLayout, isComputed, isEmpty, optionOf, visibleFields, renderNotes, formatValue, progressBar, emptyContext, SAMPLE_MEMBER, SAMPLE_CARD } from './fields.js';
-import { RATING_STYLES, TOGGLE_STYLES, DATE_FORMATS, numberFormatOf, formatNumberValue, scaleColor, dateKind, toDate, dayOf, dateColor, parseDuration, formatDuration } from './field-styles.js';
+import { TICK_ICON_GROUPS, RATING_STYLES, TOGGLE_STYLES, DATE_FORMATS, numberFormatOf, formatNumberValue, scaleColor, dateKind, toDate, dayOf, dateColor, parseDuration, formatDuration } from './field-styles.js';
 import { el, clear, deadlineColor, bindDateCommit } from './util.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -47,6 +47,20 @@ export function tickBox(state) {
 // Quarter / half / three-quarter circles are drawn, not typed: many fonts draw ◔ ◑ ◕ as tiny
 // dots or leave them out, on screen and on paper. The character stays in the text for copying.
 const PIES = { '○': 0, '◔': 25, '◑': 50, '◕': 75, '●': 100 };
+/**
+ * Icon picker for tick states: the icons in named groups (Done & progress, Waiting & time,
+ * Problems, Money & tax…), each with a short name. An icon not in the list stays as "Current".
+ */
+export function iconSelect(current, onchange) {
+  const now = current || '✓';
+  const known = TICK_ICON_GROUPS.some(([, list]) => list.some(([i]) => i === now));
+  const sel = el('select', { class: 'tick-icon-select', 'aria-label': 'Icon', title: 'Icon', onchange: () => onchange(sel.value) },
+    known ? null : el('optgroup', { label: 'Current' }, el('option', { value: now, selected: true }, now)),
+    TICK_ICON_GROUPS.map(([group, list]) => el('optgroup', { label: group },
+      list.map(([icon, name]) => el('option', { value: icon, selected: icon === now }, `${icon}  ${name}`)))));
+  return sel;
+}
+
 export function iconFace(icon) {
   if (!(icon in PIES)) return icon;
   return el('span', { class: 'pie-icon' }, el('span', { class: 'pie', style: `--p:${PIES[icon]}%` }), el('span', { class: 'pie-char' }, icon));

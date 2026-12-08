@@ -335,7 +335,7 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .tick-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; background: none; border: 0; border-radius: 4px; text-align: left; font-size: 13px; }
 .tick-menu button:hover, .tick-menu button:focus-visible { background: var(--bg-soft); }
 .tick-menu button.on { background: #e9f2ff; font-weight: 600; }
-.tick-icon-select { width: 4.2em; font-size: 15px; }
+.tick-icon-select { width: 9.5em; font-size: 14px; }
 
 /* Checklist tick states: the box ticks; ▾ beside it picks another state. */
 .check-item .check-tick { background: none; border: 0; padding: 1px; line-height: 0; }
@@ -355,7 +355,7 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .tick-menu .menu-sep { margin: 4px 6px 2px; padding-top: 4px; border-top: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--muted); }
 .state-editor .opt-row { flex-wrap: nowrap; gap: 6px; margin-bottom: 4px; }
 .state-editor .opt-row select { width: auto; flex: none; }
-.state-editor .opt-row select.tick-icon-select { width: 4.2em; }
+.state-editor .opt-row select.tick-icon-select { width: 9.5em; }
 .state-editor .opt-row .grow { min-width: 120px; }
 @media (max-width: 520px) { .state-editor .opt-row { flex-wrap: wrap; } .state-editor .opt-row .grow { flex-basis: calc(100% - 40px); } }
 .state-complete { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; white-space: nowrap; }

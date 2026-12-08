@@ -2,7 +2,7 @@
 // the editor for the selected field, and a live preview on one of the board's cards.
 import { api, TYPES, TEMPLATES, COLORS, WIDTHS, newId, isLayout, isComputed, fromTemplate, sampleValue, markBoardChanged, valuesWithComputed, emptyContext } from '../lib/fields.js';
 import { PROGRESS_STYLES, RATING_STYLES, TOGGLE_STYLES, NUMBER_FORMATS, DATE_FORMATS, DURATION_FORMATS, TICK_ICONS, numberFormatOf, currencies } from '../lib/field-styles.js';
-import { renderForm, editorFor, typeIcon, tickBox } from '../lib/field-ui.js';
+import { renderForm, editorFor, typeIcon, tickBox, iconSelect } from '../lib/field-ui.js';
 import { clear, el, setStatus } from '../lib/util.js';
 
 // Types a field can switch between without losing the meaning of its values.
@@ -310,8 +310,7 @@ export function drawManage(root, ctx) {
         let sw = swatch();
         const redraw = () => { const next = swatch(); sw.replaceWith(next); sw = next; };
         const color = el('select', { 'aria-label': 'Colour', onchange: () => { o.color = color.value; redraw(); touch(); } }, COLORS.map((c) => el('option', { value: c, selected: c === o.color }, c)));
-        const icons = TICK_ICONS.includes(o.icon) ? TICK_ICONS : [o.icon || '✓', ...TICK_ICONS];
-        const icon = tick ? el('select', { class: 'tick-icon-select', 'aria-label': 'Icon', onchange: () => { o.icon = icon.value; redraw(); touch(); } }, icons.map((c) => el('option', { value: c, selected: c === (o.icon || '✓') }, c))) : null;
+        const icon = tick ? iconSelect(o.icon, (v) => { o.icon = v; redraw(); touch(); }) : null;
         list.append(el('div', { class: 'row nowrap opt-row' }, sw, el('div', { class: 'grow' }, label), icon ? el('div', {}, icon) : null, el('div', {}, color),
           el('button', { class: 'icon', 'aria-label': 'Move option up', disabled: k === 0, onclick: () => { [f.options[k - 1], f.options[k]] = [f.options[k], f.options[k - 1]]; touch({ full: true }); } }, '↑'),
           el('button', { class: 'icon', 'aria-label': 'Remove option', disabled: f.options.length < 2, onclick: () => { f.options.splice(k, 1); touch({ full: true }); } }, '×')));

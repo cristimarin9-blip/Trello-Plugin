@@ -92,7 +92,18 @@ export const TOGGLE_STYLES = {
 
 // --- Status tick ------------------------------------------------------------------
 // Icons offered for each state of a "Status tick" field, and the states a new one starts with.
-export const TICK_ICONS = ['✓', '✔', '◕', '◑', '◔', '⏳', '⌛', '⏸', '✗', '✕', '?', '!', '⚠', '–', '○', '●', '↻', '➜', '✉', '☎', '📎', '👀', '🔍', '💬', '📥', '📤', '⛔', '★', '⚑', '🔒'];
+// Icons for tick states, grouped for the picker: [group, [[icon, name], …]].
+export const TICK_ICON_GROUPS = [
+  ['Done & progress', [['✓', 'Tick'], ['✔', 'Heavy tick'], ['☑', 'Ticked box'], ['✅', 'Green tick'], ['◔', 'Quarter'], ['◑', 'Half'], ['◕', 'Three quarters'], ['●', 'Full'], ['○', 'Empty'], ['½', 'Half (text)'], ['▣', 'Box filled'], ['□', 'Box empty'], ['↻', 'Repeat / redo'], ['🔄', 'Refresh'], ['🚧', 'In progress'], ['🛠', 'Working on it']]],
+  ['Waiting & time', [['⏳', 'Hourglass'], ['⌛', 'Hourglass done'], ['⏸', 'Paused'], ['⏱', 'Stopwatch'], ['⏰', 'Alarm'], ['🕒', 'Clock'], ['📅', 'Calendar'], ['🗓', 'Planner'], ['💤', 'On hold'], ['🐢', 'Slow'], ['🔜', 'Soon'], ['⏭', 'Skip to next']]],
+  ['Problems', [['✗', 'Cross'], ['✕', 'Thin cross'], ['✖', 'Heavy cross'], ['❌', 'Red cross'], ['?', 'Question'], ['❓', 'Red question'], ['!', 'Exclamation'], ['❗', 'Red exclamation'], ['⚠', 'Warning'], ['⛔', 'No entry'], ['🚫', 'Blocked'], ['🛑', 'Stop'], ['🔥', 'Urgent'], ['🐞', 'Error / bug'], ['💔', 'Broken']]],
+  ['Not needed', [['–', 'Dash'], ['⊘', 'Not applicable'], ['∅', 'None'], ['↷', 'Skipped'], ['🗑', 'Discarded'], ['➖', 'Minus']]],
+  ['People & contact', [['✉', 'Letter'], ['📧', 'Email'], ['📨', 'Email in'], ['☎', 'Phone'], ['📞', 'Call'], ['💬', 'Message'], ['🗨', 'Comment'], ['📣', 'Chase'], ['🔔', 'Reminder'], ['👀', 'Reviewing'], ['🔍', 'Checking'], ['👤', 'Client'], ['👥', 'Team'], ['🤝', 'Agreed'], ['👍', 'Approved'], ['👎', 'Rejected'], ['✋', 'Hold'], ['🙋', 'Needs input']]],
+  ['Documents', [['📎', 'Attached'], ['📥', 'Received'], ['📤', 'Sent'], ['📄', 'Document'], ['📑', 'Pages'], ['📋', 'Clipboard'], ['📝', 'Draft'], ['✎', 'Edit'], ['✍', 'Signed'], ['📁', 'Folder'], ['📂', 'Open folder'], ['🗂', 'Filed'], ['🖨', 'Printed'], ['📦', 'Package'], ['📮', 'Posted'], ['🔒', 'Locked'], ['🔓', 'Unlocked'], ['🔑', 'Access']]],
+  ['Money & tax', [['£', 'Pound'], ['€', 'Euro'], ['$', 'Dollar'], ['%', 'Percent'], ['💷', 'Pounds'], ['💰', 'Money'], ['💳', 'Card'], ['🧾', 'Receipt'], ['🏦', 'Bank'], ['🧮', 'Calculation'], ['📊', 'Report'], ['📈', 'Up'], ['📉', 'Down'], ['⚖', 'Balanced'], ['🏛', 'HMRC / Companies House']]],
+  ['Flags & markers', [['★', 'Star'], ['☆', 'Star outline'], ['⭐', 'Gold star'], ['⚑', 'Flag'], ['🚩', 'Red flag'], ['🏁', 'Finished'], ['🎯', 'Target'], ['💡', 'Idea'], ['📌', 'Pinned'], ['➜', 'Next'], ['⬆', 'Up'], ['⬇', 'Down'], ['🔴', 'Red'], ['🟠', 'Orange'], ['🟡', 'Yellow'], ['🟢', 'Green'], ['🔵', 'Blue'], ['🟣', 'Purple'], ['1', 'One'], ['2', 'Two'], ['3', 'Three'], ['A', 'A'], ['B', 'B'], ['C', 'C']]]
+];
+export const TICK_ICONS = TICK_ICON_GROUPS.flatMap(([, list]) => list.map(([icon]) => icon));
 export const TICK_STATES = [
   ['Done', '✓', 'green'],
   ['Almost complete', '◕', 'lime'],

@@ -39,6 +39,20 @@ const { numberItems, depthOf, withDepth, CHECK_STATES, itemState, stateChange, b
   assert.equal(order(dropPositions(items, 0, 1, 3)), 'b b1 b2 a c d', 'rest = b b1 b2 c d; before c');
   assert.equal(order(dropPositions(items, 0, 1, 4)), 'b b1 b2 c a d', 'before d');
 }
+{ // Tick icons: grouped and named, no repeats, and short enough for the worker to keep.
+  const { TICK_ICON_GROUPS, TICK_ICONS } = await import('../public/js/lib/field-styles.js');
+  const W = await import('../worker/src/fields.js');
+  assert.ok(TICK_ICONS.length >= 100, `${TICK_ICONS.length} icons`);
+  assert.equal(new Set(TICK_ICONS).size, TICK_ICONS.length, 'no icon twice');
+  for (const s of CHECK_STATES) assert.ok(TICK_ICONS.includes(s.icon), `default state icon ${s.icon} in the list`);
+  for (const [group, list] of TICK_ICON_GROUPS) for (const [icon, name] of list) assert.ok(group && name && icon, 'named');
+  const defs = W.sanitizeCheckStateDefs([{ id: 'done', label: 'Done' }, ...TICK_ICONS.slice(0, 19).map((icon, k) => ({ id: `s${k}`, label: 'S', icon }))]);
+  assert.deepEqual(defs.slice(1).map((d) => d.icon), TICK_ICONS.slice(0, 19));
+  for (let k = 0; k < TICK_ICONS.length; k += 19) {
+    const chunk = TICK_ICONS.slice(k, k + 19);
+    assert.deepEqual(W.sanitizeCheckStateDefs([{ id: 'done', label: 'Done' }, ...chunk.map((icon, j) => ({ id: `s${j}`, label: 'S', icon }))]).slice(1).map((d) => d.icon), chunk, 'the worker keeps every icon');
+  }
+}
 { // Board states first, then the card's own; a card state the board has since taken is dropped.
   const merged = mergeStateDefs(null, [{ id: 'sent', label: 'Sent' }, { id: 'waiting', label: 'Clash' }]);
   assert.deepEqual(merged.map((d) => d.id), [...CHECK_STATES.map((d) => d.id), 'sent']);
