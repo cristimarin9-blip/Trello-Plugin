@@ -71,7 +71,7 @@ export default {
     }
     root.append(picker);
     if (!onKeys.length) {
-      root.append(el('p', { class: 'muted' }, 'Pick the tracks that apply to this client above. Leave out VAT if the client is not VAT registered, and PAYE if they have no payroll.'));
+      root.append(el('p', { class: 'muted hint' }, 'Pick the tracks that apply to this client above. Leave out VAT if the client is not VAT registered, and PAYE if they have no payroll.'));
     }
 
     for (const key of onKeys) {
@@ -135,6 +135,6 @@ export default {
       }
       root.append(box);
     }
-    root.append(el('p', { class: 'muted' }, el('small', {}, 'The period end is read from the card title. Active tracks show as badges on the card front. Use the "Client CRM" board button to see every client at once.')));
+    root.append(el('p', { class: 'muted hint' }, el('small', {}, 'The period end is read from the card title. Active tracks show as badges on the card front. Use the "Client CRM" board button to see every client at once.')));
   }
 };

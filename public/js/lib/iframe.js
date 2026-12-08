@@ -1,8 +1,10 @@
 // Bootstraps an iframe page (popup, modal or card-back section).
 import { OAUTH_CLIENT_ID, OAUTH_REDIRECT_URI } from '../config.js';
+import { initHints } from './hints.js';
 
 export function initIframe(options = {}) {
   const t = window.TrelloPowerUp.iframe({ clientId: OAUTH_CLIENT_ID, redirectUri: OAUTH_REDIRECT_URI, ...options });
+  initHints(t);
   return t;
 }
 
@@ -10,7 +12,8 @@ export function initIframe(options = {}) {
 export function fit(t, min = 0) {
   requestAnimationFrame(() => {
     const height = Math.max(min, document.documentElement.scrollHeight);
-    t.sizeTo(height).catch(() => {});
+    // A modal cannot be resized: there sizeTo fails, which is fine.
+    try { Promise.resolve(t.sizeTo(height)).catch(() => {}); } catch { /* modal */ }
   });
 }
 

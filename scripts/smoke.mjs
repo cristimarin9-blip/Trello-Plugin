@@ -1197,6 +1197,47 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   await page.close();
 }
 
+{ // Instruction text: Full / Short / Hidden, per person (Keel settings → Your view).
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await page.addInitScript(() => { window.__token = 'test-token'; });
+  await page.goto(`${BASE}/views/settings.html`, { waitUntil: 'networkidle' });
+  const seg = page.locator('[aria-label="Instruction text"]');
+  if ((await seg.locator('button.on').textContent()) !== 'Full') errors.push('Full should be the default');
+  await seg.locator('button', { hasText: 'Hidden' }).click();
+  await page.waitForTimeout(200);
+  if (await page.evaluate(() => window.__makeT().get('member', 'private', 'keelHints')) !== 'off') errors.push('not saved for the member');
+  if (await page.locator('.hint').first().isVisible()) errors.push('settings hints still shown when Hidden');
+  await page.goto(`${BASE}/views/card-back.html`, { waitUntil: 'networkidle' });
+  await page.locator('.tabs button.tab', { hasText: 'Checklist' }).click();
+  await page.locator('.check-item').first().waitFor();
+  const hint = page.locator('#tab-body .hint').last();
+  if (await hint.isVisible()) errors.push('checklist instructions shown when Hidden');
+  if (!(await page.locator('#tab-body .notice, #tab-body .check-item').count())) errors.push('the checklist itself should still show');
+  // Short: one line, click for the rest.
+  await page.evaluate(() => { localStorage.setItem('keel:hints', 'short'); return window.__makeT().set('member', 'private', 'keelHints', 'short'); });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.tabs button.tab', { hasText: 'Checklist' }).click();
+  await page.locator('.check-item').first().waitFor();
+  await hint.waitFor();
+  await page.waitForTimeout(300);
+  const h1 = (await hint.boundingBox()).height;
+  await hint.click();
+  await page.waitForTimeout(100);
+  const h2 = (await hint.boundingBox()).height;
+  if (!(h1 < 30 && h2 > h1 * 1.5)) errors.push(`short hint: ${h1}px, opened ${h2}px`);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hints-short.png`, fullPage: true });
+  // ⚙ Settings on the card back opens the settings in a modal.
+  await page.locator('.tab-tool', { hasText: '⚙ Settings' }).click();
+  const modal = await page.evaluate(() => window.__lastModal);
+  if (!modal || !modal.url.endsWith('/views/settings.html')) errors.push(`settings modal: ${JSON.stringify(modal)}`);
+  await page.evaluate(() => { localStorage.removeItem('keel:hints'); return window.__makeT().set('member', 'private', 'keelHints', 'full'); });
+  errors.forEach((x) => problems.push(`hints: ${x}`));
+  console.log(`${errors.length ? '✗' : '✓'} instruction text setting`);
+  await page.close();
+}
+
 await browser.close();
 server.kill();
 if (problems.length) { console.error('\nProblems:\n' + problems.join('\n')); process.exit(1); }

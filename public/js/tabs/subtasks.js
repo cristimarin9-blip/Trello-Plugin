@@ -75,7 +75,7 @@ export default {
         el('button', { class: 'small', onclick: async () => { await unlink(t, card.id, id); ctx.refresh(); } }, 'Unlink')));
     }
     root.append(list);
-    root.append(el('p', { class: 'muted' }, el('small', {}, 'A subtask counts as done when its due date is marked complete.')));
+    root.append(el('p', { class: 'muted hint' }, el('small', {}, 'A subtask counts as done when its due date is marked complete.')));
 
     root.append(cardPicker(t, all, exclude, async (c) => { await link(t, card.id, card.name, c.id); ctx.refresh(); }, 'Link an existing card as a subtask…'));
 

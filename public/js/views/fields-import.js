@@ -23,7 +23,7 @@ export function drawImport(root, ctx) {
   root.append(el('div', { class: 'import-box' },
     el('h3', {}, 'Bring fields over from another Power-Up'),
     el('p', {}, 'Look for data that other Power-Ups (such as Amazing Fields) keep on this board and its cards, so it can be copied into Keel\'s fields.'),
-    el('p', { class: 'muted' }, el('small', {}, 'Scanning only reads. Nothing is changed in Trello or in the other Power-Up.')),
+    el('p', { class: 'muted hint' }, el('small', {}, 'Scanning only reads. Nothing is changed in Trello or in the other Power-Up.')),
     scanBtn, out));
 
   async function scan() {

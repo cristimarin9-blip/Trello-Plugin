@@ -18,10 +18,10 @@ async function render() {
   left.append(el('h3', {}, 'Routines'), el('ul', { class: 'card-list' }, routines.map((r) => el('li', { onclick: () => { editing = { ...r }; render(); } },
     el('span', { class: 'grow' }, r.name), el('small', {}, `${r.steps.length} steps`)))));
   left.append(el('p', {}, el('button', { class: 'primary', onclick: () => { editing = { id: uid(), name: '', steps: [] }; render(); } }, '+ New routine')));
-  left.append(el('p', { class: 'muted' }, el('small', {}, 'Apply a routine from a card: card menu → "Apply routine". It becomes a checklist; "↳ " prefixes make sub-points.')));
+  left.append(el('p', { class: 'muted hint' }, el('small', {}, 'Apply a routine from a card: card menu → "Apply routine". It becomes a checklist; "↳ " prefixes make sub-points.')));
 
   if (!editing) {
-    right.append(el('p', { class: 'muted' }, 'Select a routine to edit, or create a new one. Examples: "New client onboarding", "Monthly bookkeeping", "VAT quarter", "Year-end accounts".'));
+    right.append(el('p', { class: 'muted hint' }, 'Select a routine to edit, or create a new one. Examples: "New client onboarding", "Monthly bookkeeping", "VAT quarter", "Year-end accounts".'));
     return;
   }
   const name = el('input', { type: 'text', value: editing.name, placeholder: 'Routine name, e.g. Monthly bookkeeping' });

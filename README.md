@@ -64,6 +64,7 @@ This work was pushed to the branch `claude/kind-noether-scwkbs`. The deploy work
 2. Under **Build and deployment → Source** choose **GitHub Actions**. Save.
 3. Go to **Actions**. If no run is listed, run **Deploy Power-Up to GitHub Pages** manually. A green tick takes about a minute.
 4. Your Power-Up URL is now **`https://cristimarin9-blip.github.io/Trello-Plugin/`**.
+   Keel's icon (shown in Trello's Power-Ups menu): in the Power-Up admin portal → Keel → **Basic information** → **Icon**, upload `public/img/keel-logo.png` (or use the URL `https://cristimarin9-blip.github.io/Trello-Plugin/img/keel-logo.png`). Trello takes that icon from the portal, not from the code. Board buttons use the orange icons in `public/img/icons/`.
    Opening it shows a blank page — that is correct, the connector has no visible content.
    Open `https://cristimarin9-blip.github.io/Trello-Plugin/views/settings.html` instead: you should see the settings form (it will complain it is not inside Trello, which is fine).
 

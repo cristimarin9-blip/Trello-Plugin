@@ -32,6 +32,6 @@ export default {
       el('button', { class: 'small', onclick: async () => { Object.keys(state).forEach((k) => { state[k] = true; }); await setCardFeatures(t, 'card', state); ctx.refresh(); } }, 'All on'),
       el('button', { class: 'small', onclick: async () => { Object.keys(state).forEach((k) => { state[k] = false; }); await setCardFeatures(t, 'card', state); ctx.refresh(); } }, 'All off'),
       custom ? el('button', { class: 'small', onclick: async () => { await setCardFeatures(t, 'card', null); setStatus('Following board defaults again', 'success'); ctx.refresh(); } }, 'Reset to board defaults') : null));
-    root.append(el('p', { class: 'muted' }, el('small', {}, 'Turning a feature off hides its badges, buttons and tab on this card; its data is kept and comes back when you turn it on again. Use the "Bulk actions" board button to change many cards at once.')));
+    root.append(el('p', { class: 'muted hint' }, el('small', {}, 'Turning a feature off hides its badges, buttons and tab on this card; its data is kept and comes back when you turn it on again. Use the "Bulk actions" board button to change many cards at once.')));
   }
 };

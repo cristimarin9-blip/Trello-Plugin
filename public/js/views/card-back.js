@@ -13,6 +13,7 @@ import checklist from '../tabs/checklist.js';
 import history from '../tabs/history.js';
 import viewers from '../tabs/viewers.js';
 import features from '../tabs/features.js';
+import { showSettingsModal } from '../features/settings.js';
 
 // Tab ids match feature ids in lib/features.js; `always` tabs ignore the switches.
 const TABS = [company, fields, crm, subtasks, checklist, history, viewers, features];
@@ -108,6 +109,7 @@ function renderNav() {
   nav.append(el('span', { class: 'grow' }));
   nav.append(el('button', { class: `tab-tool${state.several ? ' on' : ''}`, 'aria-pressed': String(state.several), title: 'Show several Keel tabs at the same time',
     onclick: () => setSeveral(!state.several) }, state.several ? '✕ One tab' : '⊞ Several tabs'));
+  nav.append(el('button', { class: 'tab-tool', title: 'Keel settings: instruction text, Trello access, board defaults', onclick: () => showSettingsModal(t) }, '⚙ Settings'));
 }
 
 async function renderTab(tab, root) {

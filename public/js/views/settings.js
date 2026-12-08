@@ -7,6 +7,7 @@ import { crmRules } from '../features/crm.js';
 import { isAuthorized, isConfigured } from '../lib/trello-api.js';
 import { openAuthorize } from '../features/settings.js';
 import { byId, clear, el, jsonSize, setStatus } from '../lib/util.js';
+import { HINT_MODES, hintMode, setHintMode } from '../lib/hints.js';
 
 const t = initIframe();
 const app = byId('app');
@@ -14,6 +15,18 @@ const app = byId('app');
 async function render() {
   clear(app);
   const [settings, authed, boardData] = await Promise.all([getSettings(t), isAuthorized(t), getAllShared(t, 'board')]);
+
+  // Just for you, saved at once (the rest is for the whole board and needs Save settings).
+  app.append(el('h3', {}, 'Your view'));
+  const hints = el('div', { class: 'segmented', role: 'radiogroup', 'aria-label': 'Instruction text' },
+    Object.entries(HINT_MODES).map(([mode, label]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(hintMode() === mode), class: hintMode() === mode ? 'on' : '',
+      onclick: async () => {
+        try { await setHintMode(t, mode); setStatus(`Instruction text: ${label}`, 'success'); } catch (err) { setStatus(err.message, 'error'); }
+        hints.querySelectorAll('button').forEach((b) => { const on = b === hints.querySelector(`[data-mode="${mode}"]`); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+        fit(t);
+      }, 'data-mode': mode }, mode === 'short' ? 'Short' : label)));
+  app.append(el('div', { class: 'row' }, el('span', {}, 'Instruction text'), hints),
+    el('p', { class: 'muted' }, el('small', {}, 'Only for you, on every board: Short shows the first line (click it for the rest); Hidden removes the how-to text. Messages and warnings always show.')));
 
   app.append(el('h3', {}, 'Trello access'));
   if (!isConfigured()) {
@@ -27,10 +40,10 @@ async function render() {
   app.append(el('h3', {}, 'Companies House'));
   const proxy = el('input', { type: 'url', placeholder: CH_PROXY_URL || 'https://your-worker.workers.dev', value: settings.chProxyUrl || '' });
   app.append(el('label', {}, 'Proxy URL (Cloudflare Worker from /worker — README step 6)'), proxy);
-  if (CH_PROXY_URL) app.append(el('p', { class: 'muted' }, el('small', {}, 'Leave empty to use Keel\'s own proxy. Only fill this in to use a different worker on this board.')));
+  if (CH_PROXY_URL) app.append(el('p', { class: 'muted hint' }, el('small', {}, 'Leave empty to use Keel\'s own proxy. Only fill this in to use a different worker on this board.')));
 
   app.append(el('h3', { style: 'margin-top:10px' }, 'Default features for cards'));
-  app.append(el('p', { class: 'muted' }, el('small', {}, 'Cards that have not been customised follow these defaults. Change one card from its ⚙ Features tab, or many cards from Bulk actions.')));
+  app.append(el('p', { class: 'muted hint' }, el('small', {}, 'Cards that have not been customised follow these defaults. Change one card from its ⚙ Features tab, or many cards from Bulk actions.')));
   const defaults = await boardDefaults(t);
   const featureBoxes = {};
   for (const f of FEATURES) {
@@ -43,10 +56,10 @@ async function render() {
   const bkMonths = el('input', { type: 'number', min: '0', max: '24', step: '1', value: String(rules.bookkeeping.months), style: 'width:70px', 'aria-label': 'Bookkeeping target months after the period end' });
   const bkDays = el('input', { type: 'number', min: '0', max: '365', step: '1', value: String(rules.bookkeeping.days), style: 'width:70px', 'aria-label': 'Bookkeeping target days after the period end' });
   app.append(el('div', { class: 'row', style: 'font-size:13px' }, el('span', {}, 'Bookkeeping target:'), bkMonths, el('span', {}, 'months and'), bkDays, el('span', {}, 'days after the period end')));
-  app.append(el('p', { class: 'muted' }, el('small', {}, 'VAT, accounts and PAYE follow the HMRC / Companies House deadlines. Any track\'s deadline can also be changed on a card (Client stages → Deadline).')));
+  app.append(el('p', { class: 'muted hint' }, el('small', {}, 'VAT, accounts and PAYE follow the HMRC / Companies House deadlines. Any track\'s deadline can also be changed on a card (Client stages → Deadline).')));
 
   app.append(el('h3', { style: 'margin-top:10px' }, 'Card-front deadlines'));
-  app.append(el('p', { class: 'muted' }, el('small', {}, 'Choose which deadlines appear as badges on the front of cards on this board. Badges for your own fields are chosen per field in Fields → Add / edit fields.')));
+  app.append(el('p', { class: 'muted hint' }, el('small', {}, 'Choose which deadlines appear as badges on the front of cards on this board. Badges for your own fields are chosen per field in Fields → Add / edit fields.')));
   const shown = shownBadges(settings);
   const badgeBoxes = {};
   for (const group of [...new Set(DEADLINE_BADGES.map((b) => b.group))]) {

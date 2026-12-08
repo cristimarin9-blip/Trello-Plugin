@@ -51,7 +51,7 @@ async function render() {
     el('li', {}, 'That window closes by itself. ', el('strong', {}, 'Keep this window open'), ' until it does.')));
   const button = el('button', { class: authed ? '' : 'primary', onclick: () => start(button) }, authed ? 'Authorise again' : 'Authorise');
   app.append(el('p', { class: 'row' }, button, el('button', { onclick: close }, authed ? 'Close' : 'Not now')));
-  if (authed) app.append(el('p', { class: 'muted' }, el('small', {}, 'To revoke access, remove Keel from the connected apps in your Atlassian account settings.')));
+  if (authed) app.append(el('p', { class: 'muted hint' }, el('small', {}, 'To revoke access, remove Keel from the connected apps in your Atlassian account settings.')));
   fit(t);
 }
 t.render(render);

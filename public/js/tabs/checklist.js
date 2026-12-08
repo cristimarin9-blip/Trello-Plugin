@@ -228,7 +228,7 @@ function stateEditor(t, { boardDefs, cardDefs, custom, cardId, scope: startScope
       [['board', 'Whole board'], ['card', `This card only${drafts.card.length ? ` (${drafts.card.length})` : ''}`]].map(([v, l]) =>
         el('button', { type: 'button', role: 'tab', 'aria-selected': String(scope === v), class: scope === v ? 'on' : '', onclick: () => { scope = v; draw(); } }, l)));
     box.append(el('div', { class: 'row between' }, el('h3', {}, onCard ? 'Tick states for this card only' : 'Tick states for this board'), tabs),
-      el('p', { class: 'muted' }, el('small', {}, onCard
+      el('p', { class: 'muted hint' }, el('small', {}, onCard
         ? `Extra states only this card has, listed after the board's ${boardDefs.length} in the ▾ menu. Use them for something particular to this client or job. States marked "ticks it" also tick the item in Trello.`
         : 'Every card on this board uses these. States marked "ticks it" also tick the item in Trello, so Trello\'s own count treats them as done. Done is Trello\'s tick: rename or restyle it, but it cannot be removed. For a state only one card needs, use "This card only".')));
     const list = el('div', { class: 'opt-list' });
@@ -526,6 +526,6 @@ export default {
     };
     if (!saved.error) root.append(el('div', { class: 'row' }, el('button', { class: 'small', onclick: () => openEditor('board') }, '✎ Edit tick states'), el('button', { class: 'small', title: 'States only this card has, on top of the board\'s', onclick: () => openEditor('card') }, saved.cardDefs.length ? `✎ This card's states (${saved.cardDefs.length})` : '+ States for this card only')), editorSlot);
     if (saved.error) root.append(el('p', { class: 'muted' }, el('small', {}, `Tick states (waiting, almost complete…) are unavailable right now: ${saved.error}`)));
-    root.append(el('p', { class: 'muted' }, el('small', {}, 'Click a box to tick it; click ▾ beside it for other states (change them for the whole board with ✎ Edit tick states, or add states only this card needs). Drag ⠿ to reorder. Filter and sort with the bar at the top; "Keep sorted" re-sorts the checklist whenever items are added or change. Hover an item for move / indent / sub-point tools. Sub-points are stored as "↳ " prefixes so they also read correctly in Trello\'s own checklist view.')));
+    root.append(el('p', { class: 'muted hint' }, el('small', {}, 'Click a box to tick it; click ▾ beside it for other states (change them for the whole board with ✎ Edit tick states, or add states only this card needs). Drag ⠿ to reorder. Filter and sort with the bar at the top; "Keep sorted" re-sorts the checklist whenever items are added or change. Hover an item for move / indent / sub-point tools. Sub-points are stored as "↳ " prefixes so they also read correctly in Trello\'s own checklist view.')));
   }
 };
