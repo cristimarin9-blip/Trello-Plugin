@@ -386,3 +386,6 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .check-item.context .name { color: var(--muted); font-style: italic; }
 .check-item .drag-grip.off, .check-item:hover .drag-grip.off { opacity: .15; cursor: default; }
 .check-none { margin: 4px 0; font-size: 13px; }
+.check-filter-head { margin-bottom: 4px; }
+.check-filter-toggle.on { background: #e9f2ff; color: var(--blue); font-weight: 600; }
+.check-toolbar[hidden] { display: none; }

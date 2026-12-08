@@ -49,7 +49,9 @@
 .p-checks li { display: flex; align-items: baseline; gap: 6px; padding: 1px 0; break-inside: avoid; }
 .p-checks .p-tick { flex: none; align-self: center; }
 .p-checks .p-num { flex: none; min-width: 2.2em; color: #626f86; font-size: .9em; font-variant-numeric: tabular-nums; }
-.p-checks .p-check-name { flex: 0 1 auto; }
+.p-checks .p-check-name { flex: 1 1 auto; min-width: 0; }
+/* State labels sit against the right edge, so they line up in a straight column. */
+.p-checks .p-state { margin-left: auto; align-self: center; white-space: nowrap; }
 .p-checks li.done .p-check-name { color: #626f86; text-decoration: line-through; }
 .p-checks li.na .p-check-name { font-style: italic; }
 .p-state { flex: none; font-size: .85em; font-weight: 600; padding: 0 6px; border-radius: 8px; border: 1px solid currentColor; color: #44546f; }

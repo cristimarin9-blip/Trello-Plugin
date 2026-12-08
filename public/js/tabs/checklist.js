@@ -142,7 +142,7 @@ export function orderPositions(items, sorted) {
 // Per person (this browser): the sort and "show" choice, the same on every card.
 const VIEW_KEY = 'keel:checklist-view';
 const view = (() => {
-  try { const v = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}'); return { q: '', show: typeof v.show === 'string' ? v.show : 'all', sort: SORTS[v.sort] ? v.sort : 'manual' }; } catch { return { q: '', show: 'all', sort: 'manual' }; }
+  try { const v = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}'); return { open: false, q: '', show: typeof v.show === 'string' ? v.show : 'all', sort: SORTS[v.sort] ? v.sort : 'manual' }; } catch { return { open: false, q: '', show: 'all', sort: 'manual' }; }
 })();
 const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ show: view.show, sort: view.sort })); } catch { /* private mode */ } };
 // Checklists sorted automatically in this window, so a failed save is not retried in a loop.
@@ -301,6 +301,7 @@ export default {
 
     // Toolbar: search, show, sort. Changing them redraws the lists without reloading.
     const listsBox = el('div');
+    let repaintToggle = () => {};
     if (checklists.length) {
       const search = el('input', { type: 'search', class: 'check-search', placeholder: 'Filter items…', 'aria-label': 'Filter checklist items', value: view.q,
         oninput: () => { view.q = search.value; drawLists(); } });
@@ -310,11 +311,28 @@ export default {
       const sort = el('select', { 'aria-label': 'Sort', onchange: () => { view.sort = sort.value; saveView(); drawLists(); } },
         Object.entries(SORTS).map(([v, l]) => el('option', { value: v, selected: view.sort === v }, `Sort: ${l}`)));
       const reset = el('button', { class: 'small', title: 'Show every item in checklist order', onclick: () => { view.q = ''; view.show = 'all'; view.sort = 'manual'; search.value = ''; show.value = 'all'; sort.value = 'manual'; saveView(); drawLists(); } }, 'Clear');
-      root.append(el('div', { class: 'row check-toolbar' }, el('div', { class: 'grow' }, search), show, sort, reset));
+      const bar = el('div', { class: 'row check-toolbar' }, el('div', { class: 'grow' }, search), show, sort, reset);
+      // Collapsed by default; the button says how many are on (e.g. a sort remembered from before).
+      const active = () => [view.q.trim(), view.show !== 'all', view.sort !== 'manual'].filter(Boolean).length;
+      const toggle = el('button', { type: 'button', class: 'small check-filter-toggle', 'aria-controls': 'check-toolbar' });
+      bar.id = 'check-toolbar';
+      const paint = () => {
+        const n = active();
+        bar.hidden = !view.open;
+        toggle.classList.toggle('on', n > 0);
+        toggle.setAttribute('aria-expanded', String(view.open));
+        toggle.textContent = `${view.open ? '▾' : '▸'} Filter & sort${n ? ` (${n} on)` : ''}`;
+        toggle.title = view.open ? 'Hide the filter and sort bar (they stay on)' : 'Show the filter and sort bar';
+      };
+      toggle.onclick = () => { view.open = !view.open; paint(); if (view.open) search.focus(); ctx.fit(); };
+      repaintToggle = paint;
+      paint();
+      root.append(el('div', { class: 'row check-filter-head' }, toggle), bar);
     }
     root.append(listsBox);
 
     const drawLists = () => {
+    repaintToggle();
     clear(listsBox);
     const filtering = !!(view.q.trim() || view.show !== 'all');
     for (const checklist of checklists) {

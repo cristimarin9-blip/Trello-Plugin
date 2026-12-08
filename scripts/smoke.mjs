@@ -610,6 +610,9 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
     if (JSON.stringify(rows) !== JSON.stringify(want)) errors.push(`printed checklist: ${JSON.stringify(rows)}`);
     const counts = await page.locator('.print-preview .p-check-counts').textContent();
     if (!/Almost complete 1/.test(counts) || !/Waiting 1/.test(counts)) errors.push(`printed state counts: ${counts}`);
+    // State labels line up against the right edge, whatever the item's length.
+    const edges = await page.locator('.print-preview .p-checklist .p-state').evaluateAll((ns) => ns.map((n) => [Math.round(n.getBoundingClientRect().right), Math.round(n.closest('li').getBoundingClientRect().right)]));
+    if (edges.length !== 2 || edges.some(([r, li]) => Math.abs(r - li) > 1) || edges[0][0] !== edges[1][0]) errors.push(`state labels not on the right edge: ${JSON.stringify(edges)}`);
     const adjust = await page.locator('.print-preview .p-tick').first().evaluate((n) => getComputedStyle(n).printColorAdjust || getComputedStyle(n).webkitPrintColorAdjust);
     if (adjust !== 'exact') errors.push(`tick colours may drop when printing (print-color-adjust: ${adjust})`);
   }
@@ -1079,7 +1082,13 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   {
     const names = async () => (await page.locator('.check-item .name').allTextContents()).join(' / ');
     const sortBy = (v) => page.locator('select[aria-label=Sort]').selectOption(v);
+    // Collapsed by default; the toggle opens it.
+    const toggle = page.locator('.check-filter-toggle');
+    if (await page.locator('.check-search').isVisible() || (await toggle.getAttribute('aria-expanded')) !== 'false') errors.push('filter bar should start collapsed');
+    await toggle.click();
+    if (!(await page.locator('.check-search').isVisible())) errors.push('the toggle did not open the filter bar');
     await page.locator('.check-search').fill('payslip');
+    if ((await toggle.textContent()) !== '▾ Filter & sort (1 on)') errors.push(`toggle: ${await toggle.textContent()}`);
     if (await names() !== 'Kassim, Tawfik / Payslips received') errors.push(`search: ${await names()}`);
     if (!(await row('Kassim').getAttribute('class')).includes('context')) errors.push('the parent of a match should show as context');
     if ((await page.locator('.check-showing').textContent()) !== 'showing 1 of 5') errors.push(`showing: ${await page.locator('.check-showing').textContent()}`);
