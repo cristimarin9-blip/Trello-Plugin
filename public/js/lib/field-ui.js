@@ -41,7 +41,15 @@ export function avatar(member) {
 /** The box of a Status tick: the state's icon on its colour, or an empty box. */
 export function tickBox(state) {
   const icon = state ? state.icon || '✓' : '';
-  return el('span', { class: `tick-box ${state ? state.color || 'green' : 'empty'}${/^[◔◑◕●○]$/.test(icon) ? ' big' : ''}`, 'aria-hidden': 'true' }, icon);
+  return el('span', { class: `tick-box ${state ? state.color || 'green' : 'empty'}`, 'aria-hidden': 'true' }, iconFace(icon));
+}
+
+// Quarter / half / three-quarter circles are drawn, not typed: many fonts draw ◔ ◑ ◕ as tiny
+// dots or leave them out, on screen and on paper. The character stays in the text for copying.
+const PIES = { '○': 0, '◔': 25, '◑': 50, '◕': 75, '●': 100 };
+export function iconFace(icon) {
+  if (!(icon in PIES)) return icon;
+  return el('span', { class: 'pie-icon' }, el('span', { class: 'pie', style: `--p:${PIES[icon]}%` }), el('span', { class: 'pie-char' }, icon));
 }
 
 /** Toggle button content for a style. */

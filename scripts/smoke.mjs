@@ -574,6 +574,7 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
   await done(p, 'fields: table view');
 }
 { // Print / handover: choose sections, reorder, options, handover note, board default, print.
+  store.ticks.c1 = { i2: 'waiting', i3: 'almost' };
   await context.route('https://api.trello.com/1/cards/*/checklists**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
     body: JSON.stringify([{ id: 'k1', name: 'Year end', pos: 1, checkItems: [{ id: 'i1', name: 'Bank reconciled', state: 'complete', pos: 1 }, { id: 'i2', name: 'Accruals reviewed', state: 'incomplete', pos: 2 }, { id: 'i3', name: '↳ Wages accrual', state: 'incomplete', pos: 3 }] }]) }));
   await context.route('https://api.trello.com/1/cards/*/actions**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
@@ -602,6 +603,15 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
   if (h.indexOf('Client stages') > h.indexOf('Fields')) errors.push(`moving up did not change the order: ${h.join(', ')}`);
   await page.locator('select[aria-label="Latest comments: How many"]').selectOption('3');
   if ((await page.locator('.p-comment').count()) !== 3) errors.push('comment count option not applied');
+  { // Checklists print like the Checklist tab: numbered, each box showing its tick state.
+    const rows = await page.locator('.print-preview .p-checklist .p-checks li').evaluateAll((lis) => lis.map((li) => [li.querySelector('.p-tick').textContent, li.querySelector('.p-tick').className.replace('p-tick ', ''), li.querySelector('.p-num').textContent, li.querySelector('.p-check-name').textContent, (li.querySelector('.p-state') || {}).textContent || ''].join(' ')));
+    const want = ['✓ green 1 Bank reconciled ', '⏳ orange 2 Accruals reviewed Waiting', '◕ lime 2.1 Wages accrual Almost complete'];
+    if (JSON.stringify(rows) !== JSON.stringify(want)) errors.push(`printed checklist: ${JSON.stringify(rows)}`);
+    const counts = await page.locator('.print-preview .p-check-counts').textContent();
+    if (!/Almost complete 1/.test(counts) || !/Waiting 1/.test(counts)) errors.push(`printed state counts: ${counts}`);
+    const adjust = await page.locator('.print-preview .p-tick').first().evaluate((n) => getComputedStyle(n).printColorAdjust || getComputedStyle(n).webkitPrintColorAdjust);
+    if (adjust !== 'exact') errors.push(`tick colours may drop when printing (print-color-adjust: ${adjust})`);
+  }
   await page.locator('.print-sections li', { hasText: 'Checklists' }).locator('label', { hasText: 'Only open items' }).locator('input').check();
   if ((await page.locator('.print-preview').textContent()).includes('Bank reconciled')) errors.push('done checklist items still printed');
   await page.locator('input[aria-label="Print Attachments"]').check();
@@ -661,6 +671,8 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
   // On paper: one PDF page per sheet.
   await page.emulateMedia({ media: 'print' });
   const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, ...(process.env.SHOTS ? { path: `${process.env.SHOTS}/handover.pdf` } : {}) });
+  // As printed with the browser's default settings (background graphics off).
+  if (process.env.SHOTS) await page.pdf({ preferCSSPageSize: true, printBackground: false, path: `${process.env.SHOTS}/handover-plain.pdf` });
   const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
   if (pages !== pg.sheets) errors.push(`PDF has ${pages} pages for ${pg.sheets} sheets`);
   console.log(`  print: PDF pages ${pages}`);

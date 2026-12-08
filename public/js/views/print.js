@@ -5,12 +5,13 @@ import { KEYS } from '../config.js';
 import { get, set, remove, getSettings } from '../lib/storage.js';
 import { api as trello, cards as trelloCards, getToken } from '../lib/trello-api.js';
 import { api as fieldsApi, isLayout, isComputed, isEmpty, visibleFields, formatValue, renderNotes, loadContext, valuesWithComputed, optionOf } from '../lib/fields.js';
-import { groupFields } from '../lib/field-ui.js';
+import { groupFields, iconFace } from '../lib/field-ui.js';
 import { TRACKS, summarize, crmRules } from '../features/crm.js';
 import { PRIORITIES } from '../features/priority.js';
 import { SECTIONS, PAGE, HANDOVER_MAX, defaultLayout, sanitizeLayout, compactLayout } from '../lib/print-layout.js';
 import { byId, clear, el, formatDate, formatDateTime, setStatus } from '../lib/util.js';
 import { paginate } from '../lib/paginate.js';
+import { CHECK_STATES, itemState, depthOf, numberItems } from '../tabs/checklist.js';
 
 const t = initIframe();
 const app = byId('app');
@@ -36,8 +37,9 @@ async function loadData() {
     get(t, 'card', KEYS.company), get(t, 'card', KEYS.crm), get(t, 'card', KEYS.parent), get(t, 'card', KEYS.children),
     get(t, 'card', KEYS.priority), get(t, 'board', LAYOUT_KEY), get(t, 'card', HANDOVER_KEY), settle(t.cards('id', 'name', 'dueComplete', 'idShort', 'dateLastActivity', 'due', 'badges'), [])
   ]);
-  const [lists2, comments, fields] = await Promise.all([
+  const [lists2, checkStates, comments, fields] = await Promise.all([
     authed ? settle(trelloCards.checklists(t, card.id), null) : null,
+    authed ? settle(fieldsApi.checkStates(t, card.id), null) : null,
     authed ? settle(trello(t, 'GET', `/cards/${card.id}/actions`, { filter: 'commentCard', limit: 50 }), null) : null,
     authed ? settle(fieldsApi.card(t, card.id), null) : null
   ]);
@@ -46,7 +48,7 @@ async function loadData() {
   return {
     card, board, list: (lists.find((l) => l.id === card.idList) || {}).name || '', me, authed,
     rules, company, crm, parent, children: children || [], priority, savedLayout, note: note || '', allCards: new Map(allCards.map((c) => [c.id, c])),
-    checklists: lists2, comments, fields, fieldCtx
+    checklists: lists2, checkStates, comments, fields, fieldCtx
   };
 }
 
@@ -54,6 +56,11 @@ async function loadData() {
 
 const kv = (rows) => el('dl', { class: 'p-kv' }, rows.filter(Boolean).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
 const dot = (color) => el('span', { class: `p-dot ${color || 'light-gray'}`, 'aria-hidden': 'true' });
+/** A tick box for paper: the state's icon on its colour, or an empty box. */
+const pTick = (state) => {
+  const icon = state ? state.icon || '✓' : '';
+  return el('span', { class: `p-tick ${state ? state.color || 'green' : 'empty'}`, 'aria-hidden': 'true' }, iconFace(icon));
+};
 
 const RENDER = {
   handover: () => (handover.trim() ? el('div', { class: 'p-handover' }, renderNotes(handover)) : null),
@@ -94,7 +101,7 @@ const RENDER = {
         let shown;
         if (isEmpty(v) && f.type !== 'checkbox') shown = el('span', { class: 'p-muted' }, '—');
         else if (f.type === 'choice') { const o = optionOf(f, v); shown = el('span', {}, dot(o && o.color), o ? o.label : ''); }
-        else if (f.type === 'tick') { const o = optionOf(f, v); shown = el('span', {}, el('span', { class: `p-tick ${o ? o.color : ''}` }, o ? o.icon || '✓' : ''), o ? ` ${o.label}` : ''); }
+        else if (f.type === 'tick') { const o = optionOf(f, v); shown = el('span', { class: 'p-tickrow' }, pTick(o), o ? o.label : ''); }
         else if (f.type === 'checkbox') shown = v ? '☑ Yes' : '☐ No';
         else shown = formatValue(f, v, { short: ['rating', 'progress', 'checklist'].includes(f.type), ctx: data.fieldCtx || undefined });
         rows.push([f.name, shown]);
@@ -143,15 +150,24 @@ const RENDER = {
     if (!data.checklists) return data.authed ? null : el('p', { class: 'p-muted' }, 'Authorise Keel to include checklists.');
     const lists = data.checklists.filter((l) => (l.checkItems || []).length);
     if (!lists.length) return null;
+    // Same as the Checklist tab: numbered 1, 1.1…, each box showing its tick state.
+    const saved = data.checkStates || {};
+    const states = saved.states || {};
+    const defs = saved.defs && saved.defs.length ? saved.defs : CHECK_STATES;
     return el('div', {}, lists.map((l) => {
-      const items = [...(l.checkItems || [])].sort((a, b) => a.pos - b.pos);
+      const items = [...(l.checkItems || [])].sort((a, b) => a.pos - b.pos).map((i) => ({ ...i, ...depthOf(i.name) }));
+      const numbers = numberItems(items);
+      const rows = items.map((i, k) => ({ i, n: numbers[k], st: itemState(i, states[i.id], defs) }));
       const done = items.filter((i) => i.state === 'complete').length;
-      const shown = opts.hideDone ? items.filter((i) => i.state !== 'complete') : items;
-      return el('div', { class: 'p-checklist' }, el('h4', { class: 'p-subhead' }, `${l.name} (${done}/${items.length})`),
-        shown.length ? el('ul', { class: 'p-checks' }, shown.map((i) => {
-          const depth = (i.name.match(/^(↳ )+/) || [''])[0].length / 2;
-          return el('li', { class: i.state === 'complete' ? 'done' : '', style: depth ? `margin-left:${depth * 16}px` : null }, i.state === 'complete' ? '☑ ' : '☐ ', i.name.replace(/^(↳ )+/, ''));
-        })) : el('p', { class: 'p-muted' }, 'All items done.'));
+      const counts = defs.filter((s) => s.id !== 'done').map((s) => [s, rows.filter((r) => r.st === s).length]).filter(([, n]) => n);
+      const shown = opts.hideDone ? rows.filter((r) => r.i.state !== 'complete') : rows;
+      return el('div', { class: 'p-checklist' },
+        el('h4', { class: 'p-subhead' }, `${l.name} (${done}/${items.length})`,
+          counts.length ? el('span', { class: 'p-check-counts' }, counts.map(([s, n]) => el('span', { title: s.label }, pTick(s), `${s.label} ${n}`))) : null),
+        shown.length ? el('ul', { class: 'p-checks' }, shown.map(({ i, n, st }) => el('li', {
+          class: `${i.state === 'complete' ? 'done' : ''}${st && st.complete && st.id !== 'done' ? ' na' : ''}`, style: i.depth ? `margin-left:${i.depth * 18}px` : null },
+        pTick(st), el('span', { class: 'p-num' }, n), el('span', { class: 'p-check-name' }, i.text),
+        st && st.id !== 'done' ? el('span', { class: `p-state ${st.color || ''}` }, st.label) : null))) : el('p', { class: 'p-muted' }, 'All items done.'));
     }));
   },
 
@@ -161,7 +177,7 @@ const RENDER = {
     if (!parent && !kids.length) return null;
     return el('div', {},
       parent ? el('p', {}, el('strong', {}, 'Part of: '), (data.allCards.get(parent.id) || parent).name) : null,
-      kids.length ? el('ul', { class: 'p-checks' }, kids.map((k) => el('li', { class: k.dueComplete ? 'done' : '' }, k.dueComplete ? '☑ ' : '☐ ', k.name))) : null);
+      kids.length ? el('ul', { class: 'p-checks' }, kids.map((k) => el('li', { class: k.dueComplete ? 'done' : '' }, pTick(k.dueComplete ? CHECK_STATES[0] : null), el('span', { class: 'p-check-name' }, k.name)))) : null);
   },
 
   comments: (opts) => {
