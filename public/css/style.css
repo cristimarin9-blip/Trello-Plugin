@@ -352,3 +352,12 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .check-counts span { display: inline-flex; align-items: center; gap: 2px; }
 .check-counts .tick-box { width: 16px; height: 16px; font-size: 10px; border-width: 1px; }
 .check-counts .tick-box.big { font-size: 13px; }
+.state-editor { margin: 8px 0 12px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-soft); }
+.state-editor h3 { margin-top: 0; }
+.state-editor .opt-row { flex-wrap: nowrap; gap: 6px; margin-bottom: 4px; }
+.state-editor .opt-row select { width: auto; flex: none; }
+.state-editor .opt-row select.tick-icon-select { width: 4.2em; }
+.state-editor .opt-row .grow { min-width: 120px; }
+@media (max-width: 520px) { .state-editor .opt-row { flex-wrap: wrap; } .state-editor .opt-row .grow { flex-basis: calc(100% - 40px); } }
+.state-complete { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; white-space: nowrap; }
+.check-menu .edit-states { border-top: 1px solid var(--border); border-radius: 0 0 4px 4px; margin-top: 2px; padding-top: 6px; }

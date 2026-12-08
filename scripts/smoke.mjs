@@ -349,10 +349,11 @@ await context.route('https://trello-companies-house-proxy.kabooom.workers.dev/fi
   const body = req.postData() ? JSON.parse(req.postData()) : null;
   const boardOf = () => store.boards.b1 || { fields: [], updatedAt: 0 };
   if (sub === 'views') { store.views = body.views; return reply(200, { views: store.views }); }
+  if (sub === 'ticks' && kind === 'board') { store.tickDefs = body.defs; return reply(200, { defs: body.defs }); }
   if (sub === 'ticks') {
     const mine = (store.ticks[id] = store.ticks[id] || {});
     if (req.method() === 'PATCH') for (const [k, v] of Object.entries(body.states)) { if (v === null) delete mine[k]; else mine[k] = v; }
-    return reply(200, { states: mine });
+    return reply(200, { states: mine, defs: store.tickDefs || null });
   }
   if (sub === 'log') {
     const list = (store.logs[id] = store.logs[id] || []);
@@ -934,7 +935,7 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   await row('Tomkins').waitFor();
   // ▾ → Waiting: stays unticked in Trello, state saved by Keel.
   await row('Tomkins').locator('.check-caret').click();
-  const menuItems = await page.locator('.check-menu button').allTextContents();
+  const menuItems = await page.locator('.check-menu button[role=menuitemradio]').allTextContents();
   if (menuItems.join('|') !== '✓Done|◕Almost complete|◑In progress|⏳Waiting|?Query|✗Not done|–Not needed') errors.push(`menu: ${menuItems.join('|')}`);
   await page.locator('.check-menu button', { hasText: 'Waiting' }).click();
   await page.waitForTimeout(300);
@@ -960,6 +961,43 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   await page.keyboard.press('Escape');
   if (await page.locator('.check-menu').count()) errors.push('Escape did not close the menu');
   if ((await page.locator('.check-item').allTextContents()).some((x) => x.includes('null'))) errors.push('a row shows "null"');
+  // Edit the board's states from the ▾ menu: rename, new icon, add one, remove one, save.
+  await row('Tomkins').locator('.check-caret').click();
+  await page.locator('.check-menu button', { hasText: 'Edit states' }).click();
+  const ed = page.locator('.state-editor');
+  await ed.waitFor();
+  if (await page.locator('.check-menu').count()) errors.push('menu left open behind the editor');
+  const ORDER = ['Done', 'Almost complete', 'In progress', 'Waiting', 'Query', 'Not done', 'Not needed'];
+  const stateRow = (label) => ed.locator('.opt-row').nth(ORDER.indexOf(label));
+  if (!(await stateRow('Done').locator('button[aria-label="Remove Done"]').isDisabled())) errors.push('Done can be removed');
+  await stateRow('Waiting').locator('input[type=text]').fill('Chased');
+  await stateRow('Waiting').locator('select.tick-icon-select').selectOption('✉');
+  await stateRow('Query').locator('button[aria-label="Remove Query"]').click();
+  await ed.locator('button', { hasText: '+ Add state' }).click();
+  await ed.locator('.opt-row input[type=text]').last().fill('Sent to client');
+  await ed.locator('.opt-row select.tick-icon-select').last().selectOption('📤');
+  await ed.locator('.opt-row input[type=checkbox]').last().check();
+  await ed.locator('button', { hasText: 'Save states' }).click();
+  await page.waitForTimeout(400);
+  const defs = store.tickDefs || [];
+  const summary = defs.map((d) => `${d.icon} ${d.label}${d.complete ? '*' : ''}`).join(' | ');
+  if (summary !== '✓ Done* | ◕ Almost complete | ◑ In progress | ✉ Chased | ✗ Not done | – Not needed* | 📤 Sent to client*') errors.push(`saved states: ${summary}`);
+  if (!defs.some((d) => d.id === 'waiting' && d.label === 'Chased')) errors.push('renamed state lost its id (items would lose their state)');
+  // The new state is offered on the cards and works.
+  await row('Gallagher').locator('.check-caret').click();
+  const offered = await page.locator('.check-menu button[role=menuitemradio]').allTextContents();
+  if (!offered.includes('📤Sent to client') || offered.includes('?Query')) errors.push(`menu after edit: ${offered.join('|')}`);
+  await page.locator('.check-menu button', { hasText: 'Sent to client' }).click();
+  await page.waitForTimeout(300);
+  if (store.ticks.c1[I(3)] !== defs[6].id) errors.push(`new state not saved: ${JSON.stringify(store.ticks.c1)}`);
+  // Reset to defaults.
+  await page.locator('button', { hasText: '✎ Edit tick states' }).click();
+  await page.locator('.state-editor button', { hasText: 'Reset to defaults' }).click();
+  await page.waitForTimeout(300);
+  if (store.tickDefs !== null) errors.push('reset did not go back to the defaults');
+  await page.locator('button', { hasText: '✎ Edit tick states' }).click();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/checklist-state-editor.png`, fullPage: true });
+  await page.locator('.state-editor button', { hasText: 'Cancel' }).click();
   if (process.env.SHOTS) {
     await row('Cunnington').locator('.check-caret').click();
     await page.screenshot({ path: `${process.env.SHOTS}/checklist-states.png` });

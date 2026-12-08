@@ -13,7 +13,7 @@
 //                             every call needs the user's Trello token and is checked
 //                             against Trello before any data is read or written.
 
-import { sanitizeFields, sanitizeCardPatch, sanitizeViews, sanitizeLogEvent, sanitizeCheckStates, mergeValues, isTrelloId, ValidationError, LIMITS } from './fields.js';
+import { sanitizeFields, sanitizeCardPatch, sanitizeViews, sanitizeLogEvent, sanitizeCheckStates, sanitizeCheckStateDefs, CHECK_STATES, mergeValues, isTrelloId, ValidationError, LIMITS } from './fields.js';
 
 const CH_BASE = 'https://api.company-information.service.gov.uk';
 const TRELLO_BASE = 'https://api.trello.com/1';
@@ -213,7 +213,10 @@ async function loadCard(env, cardId) {
  * POST  /fields/card/:cardId/log        <- { kind, data }  records a Keel change (e.g. a client stage move);
  *                                          the person is taken from the Trello token, not from the request
  * PATCH /fields/card/:cardId            <- { values?: { fieldId: value|null }, visible?: [fieldId]|null }
- * GET   /fields/card/:cardId/ticks      -> { states: { checkItemId: state } }  checklist tick states
+ * GET   /fields/card/:cardId/ticks      -> { states: { checkItemId: state }, defs }  checklist tick states
+ *                                          (defs: the board's own states, or null for the defaults)
+ * GET   /fields/board/:boardId/ticks    -> { defs }
+ * PUT   /fields/board/:boardId/ticks    <- { defs: [{ id, label, icon, color, complete }] | null }  (null = defaults)
  * PATCH /fields/card/:cardId/ticks      <- { states: { checkItemId: state|null } }
  */
 async function handleFields(request, url, env) {
@@ -221,7 +224,7 @@ async function handleFields(request, url, env) {
   const m = url.pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(sample|views|log|ticks))?\/?$/);
   if (!m) throw new HttpError(404, 'Unknown fields route');
   const [, kind, id, sub] = m;
-  if (sub && (kind === 'card') !== ['log', 'ticks'].includes(sub)) throw new HttpError(404, 'Unknown fields route');
+  if (sub && !(kind === 'card' ? ['log', 'ticks'] : ['sample', 'views', 'ticks']).includes(sub)) throw new HttpError(404, 'Unknown fields route');
   const token = bearerToken(request);
   const { boardId } = await verifyAccess(token, kind, id);
   const method = request.method;
@@ -240,14 +243,34 @@ async function handleFields(request, url, env) {
     return { event: { at, member: me.name, ...event } };
   }
 
+  const loadDefs = async () => {
+    const row = await env.DB.prepare('SELECT defs FROM check_state_defs WHERE board_id = ?1').bind(boardId).first();
+    return row ? parseJson(row.defs, null) : null;
+  };
+  if (sub === 'ticks' && kind === 'board') {
+    if (method === 'GET') return { defs: await loadDefs() };
+    if (method !== 'PUT') throw new HttpError(405, 'Method not allowed');
+    const body = await readJson(request, 20000);
+    if (body.defs === null) {
+      await env.DB.prepare('DELETE FROM check_state_defs WHERE board_id = ?1').bind(boardId).run();
+      return { defs: null };
+    }
+    const defs = sanitizeCheckStateDefs(body.defs);
+    await env.DB.prepare(
+      `INSERT INTO check_state_defs (board_id, defs, updated_at) VALUES (?1, ?2, ?3)
+       ON CONFLICT(board_id) DO UPDATE SET defs = excluded.defs, updated_at = excluded.updated_at`
+    ).bind(boardId, JSON.stringify(defs), Date.now()).run();
+    return { defs };
+  }
   if (sub === 'ticks') {
     const load = async () => {
-      const row = await env.DB.prepare('SELECT states FROM check_states WHERE card_id = ?1').bind(id).first();
-      return { states: row ? parseJson(row.states, {}) : {} };
+      const [row, defs] = await Promise.all([env.DB.prepare('SELECT states FROM check_states WHERE card_id = ?1').bind(id).first(), loadDefs()]);
+      return { states: row ? parseJson(row.states, {}) : {}, defs };
     };
     if (method === 'GET') return load();
     if (method !== 'PATCH') throw new HttpError(405, 'Method not allowed');
-    const patch = sanitizeCheckStates((await readJson(request, 40000)).states);
+    const defs = await loadDefs();
+    const patch = sanitizeCheckStates((await readJson(request, 40000)).states, defs ? defs.map((d) => d.id) : CHECK_STATES);
     const fresh = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null));
     // json_patch merges only these items, so two people ticking different items do not clash.
     await env.DB.prepare(

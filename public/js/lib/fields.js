@@ -175,7 +175,8 @@ export const api = {
   cardLog: (t, cardId) => request(t, 'GET', `/card/${cardId}/log`),
   logEvent: (t, cardId, event) => request(t, 'POST', `/card/${cardId}/log`, event),
   checkStates: (t, cardId) => request(t, 'GET', `/card/${cardId}/ticks`),
-  patchCheckStates: (t, cardId, states) => request(t, 'PATCH', `/card/${cardId}/ticks`, { states })
+  patchCheckStates: (t, cardId, states) => request(t, 'PATCH', `/card/${cardId}/ticks`, { states }),
+  saveCheckStateDefs: (t, boardId, defs) => request(t, 'PUT', `/board/${boardId}/ticks`, { defs })
 };
 
 // --- Values -------------------------------------------------------------------

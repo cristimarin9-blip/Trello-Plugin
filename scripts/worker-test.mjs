@@ -224,18 +224,36 @@ assert.equal((await call('GET', `/fields/card/${CARD2}/log`)).body.events.length
 {
   const item = (n) => String(n).padStart(24, 'a');
   r = await call('GET', `/fields/card/${CARD}/ticks`);
-  assert.deepEqual(r.body, { states: {} });
+  assert.deepEqual(r.body, { states: {}, defs: null });
   r = await call('PATCH', `/fields/card/${CARD}/ticks`, { body: { states: { [item(1)]: 'waiting', [item(2)]: 'almost' } } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   r = await call('PATCH', `/fields/card/${CARD}/ticks`, { body: { states: { [item(2)]: null, [item(3)]: 'na' } } });
   assert.deepEqual(r.body.states, { [item(1)]: 'waiting', [item(3)]: 'na' }, 'merged; null removes');
+  assert.equal(r.body.defs, null, 'default states until the board defines its own');
   assert.deepEqual((await call('GET', `/fields/card/${CARD}/ticks`)).body.states, { [item(1)]: 'waiting', [item(3)]: 'na' });
   assert.deepEqual((await call('GET', `/fields/card/${CARD2}/ticks`)).body.states, {}, 'per card');
   for (const states of [{ [item(1)]: 'done' }, { [item(1)]: 'bogus' }, { 'not-an-id': 'waiting' }, {}, ['waiting'], null]) {
     assert.equal((await call('PATCH', `/fields/card/${CARD}/ticks`, { body: { states } })).status, 400, JSON.stringify(states));
   }
   assert.equal((await call('GET', `/fields/card/${STRANGER_CARD}/ticks`)).status, 403);
-  assert.equal((await call('GET', `/fields/board/${BOARD}/ticks`)).status, 404);
+  // The board's own states: add, rename, recolour, remove; Done stays and always ticks.
+  assert.deepEqual((await call('GET', `/fields/board/${BOARD}/ticks`)).body, { defs: null });
+  const defs = [{ id: 'done', label: 'Received', icon: '✓', color: 'green', complete: false }, { id: 'chased', label: 'Chased', icon: '✉', color: 'orange' },
+    { id: 'na', label: 'Not needed', icon: '–', color: 'nope', complete: true }, { id: 'odd', label: ' Odd ', icon: 'far too long an icon' }];
+  r = await call('PUT', `/fields/board/${BOARD}/ticks`, { body: { defs } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.defs, [{ id: 'done', label: 'Received', icon: '✓', color: 'green', complete: true }, { id: 'chased', label: 'Chased', icon: '✉', color: 'orange', complete: false },
+    { id: 'na', label: 'Not needed', icon: '–', color: 'light-gray', complete: true }, { id: 'odd', label: 'Odd', icon: '✓', color: 'light-gray', complete: false }]);
+  assert.equal((await call('GET', `/fields/card/${CARD}/ticks`)).body.defs[1].label, 'Chased', 'cards get the board states');
+  assert.equal((await call('PATCH', `/fields/card/${CARD}/ticks`, { body: { states: { [item(5)]: 'chased' } } })).status, 200, 'a new state can be used');
+  assert.equal((await call('PATCH', `/fields/card/${CARD}/ticks`, { body: { states: { [item(5)]: 'waiting' } } })).status, 400, 'a removed state cannot');
+  for (const bad of [[{ id: 'chased', label: 'Chased' }], [{ id: 'done', label: '' }], [{ id: 'done', label: 'A' }, { id: 'done', label: 'B' }], [{ id: 'bad id!', label: 'X' }, { id: 'done', label: 'Done' }], [], 'x']) {
+    assert.equal((await call('PUT', `/fields/board/${BOARD}/ticks`, { body: { defs: bad } })).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await call('PUT', `/fields/board/${OTHER_BOARD}/ticks`, { body: { defs } })).status, 403);
+  r = await call('PUT', `/fields/board/${BOARD}/ticks`, { body: { defs: null } });
+  assert.deepEqual(r.body, { defs: null }, 'back to the defaults');
+  assert.equal((await call('PATCH', `/fields/card/${CARD}/ticks`, { body: { states: { [item(5)]: 'waiting' } } })).status, 200);
   assert.equal((await call('PUT', `/fields/card/${CARD}/ticks`, { body: { states: {} } })).status, 405);
 }
 
