@@ -238,7 +238,7 @@ function renderPage(target) {
     if (sheets.length > 1) target.append(el('div', { class: 'p-sheet-label no-print' }, `Sheet ${i + 1} of ${sheets.length}`));
     target.append(el('article', { class: sheetClass, 'aria-label': `Sheet ${i + 1} of ${sheets.length}` },
       el('div', { class: 'p-sheet-content' }, ...nodes),
-      p.footer ? el('footer', { class: 'p-footer' }, el('span', {}, `${by} · ${data.card.url || ''}`), el('span', {}, `Page ${i + 1} of ${sheets.length}`)) : null));
+      p.footer ? el('footer', { class: 'p-footer' }, el('span', {}, p.footerLink && data.card.url ? `${by} · ${data.card.url}` : by), el('span', {}, `Page ${i + 1} of ${sheets.length}`)) : null));
   });
 }
 

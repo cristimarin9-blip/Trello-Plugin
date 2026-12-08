@@ -596,6 +596,14 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
   const text = await page.locator('.print-preview').textContent();
   for (const want of ['Acme Ltd — year end', 'Board › To do', 'High', 'bank statements', 'TEST LTD', 'Accruals reviewed', 'Wages accrual', 'Beta Ltd', 'Comment number 1', 'Prepared by Ann Example']) if (!text.includes(want)) errors.push(`preview is missing "${want}"`);
   if (text.includes('Comment number 6')) errors.push('only the latest 5 comments should print by default');
+  // The card link is left out of the footer unless asked for.
+  const footer = () => page.locator('.p-footer').first().textContent();
+  if ((await footer()).includes('trello.com/c/abc123')) errors.push(`card link in the footer by default: ${await footer()}`);
+  await page.locator('label', { hasText: 'Card link in the footer' }).locator('input').check();
+  await page.waitForTimeout(200);
+  if (!(await footer()).includes('https://trello.com/c/abc123')) errors.push(`footer link option: ${await footer()}`);
+  await page.locator('label', { hasText: 'Card link in the footer' }).locator('input').uncheck();
+  await page.waitForTimeout(200);
   // Untick a section, move one, change options.
   await page.locator('input[aria-label="Print Companies House"]').uncheck();
   if ((await headings()).includes('Companies House')) errors.push('unticked section still printed');

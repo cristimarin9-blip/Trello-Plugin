@@ -19,7 +19,8 @@ export const SECTION_ORDER = Object.keys(SECTIONS);
 export const PAGE = {
   font: { label: 'Text size', default: 'normal', choices: { small: 'Small', normal: 'Normal', large: 'Large' } },
   skipEmpty: { label: 'Leave out empty sections', default: true },
-  footer: { label: 'Footer with who printed it and when', default: true }
+  footer: { label: 'Footer with who printed it and when', default: true },
+  footerLink: { label: 'Card link in the footer', default: false }
 };
 
 export const HANDOVER_MAX = 1000;
