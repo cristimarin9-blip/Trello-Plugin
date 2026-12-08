@@ -344,7 +344,7 @@ await context.route('https://trello-companies-house-proxy.kabooom.workers.dev/fi
   const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, PATCH, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Accept, Content-Type, Authorization' };
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
   const reply = (status, body) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) });
-  if (req.headers().authorization !== 'Bearer test-token') return reply(401, { error: 'Authorise Keel first' });
+  if (req.headers().authorization !== 'Bearer test-token') return reply(401, { error: 'Authorise Clerkly first' });
   const [, kind, id, sub] = new URL(req.url()).pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(views|sample|log|ticks|seen))?/);
   const body = req.postData() ? JSON.parse(req.postData()) : null;
   const boardOf = () => store.boards.b1 || { fields: [], updatedAt: 0 };
@@ -923,7 +923,7 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
   await c.page.waitForTimeout(300);
   const text = await c.page.locator('#app').textContent();
   if (!/Sign-in did not finish/.test(text) || !/Keep|keep/.test(text)) c.errors.push(`callback without an opener should explain what to do: ${text.slice(0, 120)}`);
-  await done(c, 'auth: callback explains a closed Keel window');
+  await done(c, 'auth: callback explains a closed Clerkly window');
 }
 
 { // Without authorisation the tab asks for it instead of failing.
@@ -971,7 +971,7 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   await page.locator('.tabs button.tab', { hasText: 'Checklist' }).click();
   const row = (name) => page.locator('.check-item', { hasText: name });
   await row('Tomkins').waitFor();
-  // ▾ → Waiting: stays unticked in Trello, state saved by Keel.
+  // ▾ → Waiting: stays unticked in Trello, state saved by Clerkly.
   await row('Tomkins').locator('.check-caret').click();
   const menuItems = await page.locator('.check-menu button[role=menuitemradio]').allTextContents();
   if (menuItems.join('|') !== '✓Done|◕Almost complete|◑In progress|⏳Waiting|?Query|✗Not done|–Not needed') errors.push(`menu: ${menuItems.join('|')}`);
@@ -1240,7 +1240,7 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   await page.close();
 }
 
-{ // Instruction text: Full / Short / Hidden, per person (Keel settings → Your view).
+{ // Instruction text: Full / Short / Hidden, per person (Clerkly settings → Your view).
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));

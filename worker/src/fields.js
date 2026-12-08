@@ -1,4 +1,4 @@
-// Field definitions, values and saved table views for Keel's "Fields" feature.
+// Field definitions, values and saved table views for Clerkly's "Fields" feature.
 // Pure functions only (no Cloudflare or Trello APIs), so they can be unit tested in Node.
 
 // Value types, plus two layout types that hold no value: "section" (starts a tab that
@@ -331,7 +331,7 @@ export function sanitizeViews(input) {
   });
 }
 
-// --- Card history (Keel changes that Trello does not record) -------------------------------
+// --- Card history (Clerkly changes that Trello does not record) -------------------------------
 
 const LOG_KINDS = ['stage', 'track', 'deadline', 'changed'];
 const TRACK_IDS = ['bookkeeping', 'accounts', 'vat', 'paye'];

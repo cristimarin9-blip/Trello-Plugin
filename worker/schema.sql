@@ -1,4 +1,4 @@
--- D1 schema for Keel "Fields" (binding DB). Apply once:
+-- D1 schema for Clerkly "Fields" (binding DB). Apply once:
 --   npx wrangler d1 execute keel-fields --remote --file=schema.sql
 CREATE TABLE IF NOT EXISTS boards (
   board_id   TEXT PRIMARY KEY,

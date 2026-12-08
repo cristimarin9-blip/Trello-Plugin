@@ -8,7 +8,7 @@ compatibility_date = "2025-01-01"
 # Comma-separated list of origins allowed to call this worker. Use your GitHub Pages origin.
 ALLOWED_ORIGINS = "https://cristimarin9-blip.github.io"
 
-# Keel "Fields" storage. Create once with:
+# Clerkly "Fields" storage. Create once with:
 #   npx wrangler d1 create keel-fields
 #   npx wrangler d1 execute keel-fields --remote --file=schema.sql
 [[d1_databases]]

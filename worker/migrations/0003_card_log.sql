@@ -1,4 +1,4 @@
--- Card history: Keel changes (client stage moves etc.) shown in the History tab.
+-- Card history: Clerkly changes (client stage moves etc.) shown in the History tab.
 CREATE TABLE IF NOT EXISTS card_log (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   card_id     TEXT NOT NULL,

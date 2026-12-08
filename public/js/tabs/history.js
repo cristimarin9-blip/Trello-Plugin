@@ -1,5 +1,5 @@
-// Card-back tab: card history. Trello's own actions (via REST) together with Keel
-// changes Trello does not record, such as client stage moves (Keel's database).
+// Card-back tab: card history. Trello's own actions (via REST) together with Clerkly
+// changes Trello does not record, such as client stage moves (Clerkly's database).
 import { api as trello, cards as cardsApi, isAuthorized } from '../lib/trello-api.js';
 import { diffText, diffStats, descriptionVersions } from '../lib/diff.js';
 import { renderNotes } from '../lib/fields.js';
@@ -7,8 +7,8 @@ import { api as fieldsApi } from '../lib/fields.js';
 import { TRACKS } from '../features/crm.js';
 import { el, clear, formatDate, formatDateTime, truncate, setStatus } from '../lib/util.js';
 
-/** Plain-English line for a Keel history entry. */
-export function describeKeelEvent(e) {
+/** Plain-English line for a Clerkly history entry. */
+export function describeClerklyEvent(e) {
   const who = e.member || 'Someone';
   const d = e.data || {};
   const track = TRACKS[d.track] ? TRACKS[d.track].label : 'a track';
@@ -89,14 +89,14 @@ export default {
       cardsApi.actions(t, card.id, 60),
       // Description saves are fetched on their own so older ones are not pushed out by other activity.
       trello(t, 'GET', `/cards/${card.id}/actions`, { filter: 'updateCard:desc', limit: 100 }).catch(() => []),
-      fieldsApi.cardLog(t, card.id).then((r) => r.events || []).catch((err) => { console.warn('Keel history unavailable', err.message); return null; })
+      fieldsApi.cardLog(t, card.id).then((r) => r.events || []).catch((err) => { console.warn('Clerkly history unavailable', err.message); return null; })
     ]);
     const versions = descriptionVersions(descActions, card.desc);
     const descIds = new Set(versions.map((v) => v.id));
     const rows = [
       ...actions.filter((a) => !descIds.has(a.id) && !(a.data && a.data.old && 'desc' in a.data.old)).map((a) => ({ at: new Date(a.date).getTime(), text: describeAction(a, listName), kind: 'trello' })),
       ...versions.map((v, i) => ({ at: v.at, kind: 'desc', version: v, newest: i === 0 })),
-      ...(keel || []).map((e) => ({ at: e.at, text: describeKeelEvent(e), kind: 'stage' }))
+      ...(keel || []).map((e) => ({ at: e.at, text: describeClerklyEvent(e), kind: 'stage' }))
     ].sort((a, b) => b.at - a.at);
 
     const filters = el('div', { class: 'segmented history-filter', role: 'group', 'aria-label': 'Show' });
@@ -147,11 +147,11 @@ export default {
       for (const r of shown) {
         if (r.kind === 'desc') { list.append(descRow(r)); continue; }
         list.append(el('li', { class: r.kind === 'stage' ? 'keel-event' : '' }, el('small', { class: 'muted' }, formatDateTime(r.at)), ' — ',
-          r.kind === 'stage' ? el('span', { class: 'pill blue', title: 'Recorded by Keel' }, 'Client stages') : null, r.kind === 'stage' ? ' ' : null, r.text));
+          r.kind === 'stage' ? el('span', { class: 'pill blue', title: 'Recorded by Clerkly' }, 'Client stages') : null, r.kind === 'stage' ? ' ' : null, r.text));
       }
       if (!shown.length) list.append(el('li', { class: 'muted' }, show === 'stages' ? 'No client stage changes recorded yet.' : show === 'desc' ? 'The description has not been changed yet.' : 'No history yet.'));
       clear(note);
-      note.append(el('small', {}, `The last ${actions.length} actions from Trello, ${versions.length} description save${versions.length === 1 ? '' : 's'}${keel ? ` and ${keel.length} client stage change${keel.length === 1 ? '' : 's'} recorded by Keel` : ''}.`));
+      note.append(el('small', {}, `The last ${actions.length} actions from Trello, ${versions.length} description save${versions.length === 1 ? '' : 's'}${keel ? ` and ${keel.length} client stage change${keel.length === 1 ? '' : 's'} recorded by Clerkly` : ''}.`));
       if (!keel) note.append(el('small', {}, ' Client stage changes could not be loaded right now.'));
       if (ctx && ctx.fit) ctx.fit();
     }

@@ -355,7 +355,7 @@ export function drawManage(root, ctx) {
     const known = new Set(draft.map((f) => f.id));
     const visible = Array.isArray(card.visible) ? card.visible.concat(draft.filter((f) => !ctx.board.fields.some((x) => x.id === f.id)).map((f) => f.id)).filter((id) => known.has(id)) : null;
     preview.append(el('label', {}, 'Preview card'), sel,
-      el('div', { class: 'preview-card' }, el('div', { class: 'preview-title' }, '▤ Keel · Fields'),
+      el('div', { class: 'preview-card' }, el('div', { class: 'preview-title' }, '▤ Clerkly · Fields'),
         draft.some((f) => !isLayout(f)) ? renderForm(draft, valuesWithComputed(draft, card.values || {}, previewCardId, ctx.fieldCtx || emptyContext()), async () => false, { readOnly: true, visible, state: {}, ctx: ctx.fieldCtx || emptyContext(), cardId: previewCardId }) : el('p', { class: 'muted' }, 'Add a field to see it here.')),
       el('small', { class: 'muted' }, 'Shows this card with your unsaved changes. Values are edited on the card itself.'));
   }

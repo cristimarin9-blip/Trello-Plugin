@@ -1,11 +1,11 @@
-# Keel — a Trello Power-Up
+# Clerkly — a Trello Power-Up
 
 A Trello Power-Up built for an accountancy practice. It adds, to any board you enable it on:
 
 | Feature | Where you find it in Trello |
 |---|---|
 | Card priority (Urgent / High / Medium / Low) | Badge on the card front · "Priority" badge on the card back · list menu → *Sort by* → Priority |
-| Companies House lookup (by number or name) + deadlines at a glance | Card back → **Keel** section → **Company** tab · deadline badges on the card front |
+| Companies House lookup (by number or name) + deadlines at a glance | Card back → **Clerkly** section → **Company** tab · deadline badges on the card front |
 | Client CRM (bookkeeping / accounts / VAT / PAYE stages) | Card back → **Client stages** tab · board button **Client CRM** (all clients in one table, CSV export) |
 | Task card ↔ subtask cards | Card button **Subtasks** · card back → **Subtasks** tab · badges "↑ parent" and "☑ 2/5 subtasks" |
 | Checklist sub-points, ordering and tick states | Card back → **Checklist** tab (numbered 1, 1.1, 1.2…, drag ⠿ to reorder, indent/outdent, filter and sort, "Keep sorted"; ▾ beside a tick for Waiting, Almost complete, Query, Not done, Not needed…; states for the whole board or this card only) |
@@ -20,7 +20,7 @@ A Trello Power-Up built for an accountancy practice. It adds, to any board you e
 | Custom fields: text, multi-line notes, number/money/%, date, segment buttons, dropdown, coloured chips, checkbox, status tick (several states such as ✓ Done, ◕ Almost complete, ⏳ Waiting, ✗ Not done, each with its own icon), rating, progress bar, link, email, phone, section tabs and headings; per-card visible fields; badges; table view with filter/sort/columns/group/saved views/inline editing/export | Card back → **Fields** tab (**Visible fields**, **Manage fields**) · board button **Fields** (Table view / Add / edit fields / Import) · field badges on the card front |
 | Choose which deadlines show on card fronts | Power-Up settings → **Card-front deadlines** |
 | Print a card for handover (choose sections, order, options; save a board default; handover note) | Card button **Print / handover** |
-| See several Keel tabs at once on a card | Keel section → **⊞ Several tabs** (or Ctrl/Cmd-click a tab); panels one under another, **↑ ↓** to reorder |
+| See several Clerkly tabs at once on a card | Clerkly section → **⊞ Several tabs** (or Ctrl/Cmd-click a tab); panels one under another, **↑ ↓** to reorder |
 | Feature switches: defaults for cards, per-card and bulk on/off | Power-Up settings → **Default features for cards** · card back → **⚙ Features** tab · Bulk actions → *Turn feature ON/OFF* / *Reset to board defaults* |
 
 `docs/FEATURES.md` explains how each one works and where Trello's Power-Up platform limits what is possible (for example, Trello gives no real "viewed" or "logged in" events, and a Power-Up cannot place a search box inside a list header).
@@ -64,7 +64,7 @@ This work was pushed to the branch `claude/kind-noether-scwkbs`. The deploy work
 2. Under **Build and deployment → Source** choose **GitHub Actions**. Save.
 3. Go to **Actions**. If no run is listed, run **Deploy Power-Up to GitHub Pages** manually. A green tick takes about a minute.
 4. Your Power-Up URL is now **`https://cristimarin9-blip.github.io/Trello-Plugin/`**.
-   Keel's icon (shown in Trello's Power-Ups menu): in the Power-Up admin portal → Keel → **Basic information** → **Icon**, upload `public/img/keel-logo.png` (or use the URL `https://cristimarin9-blip.github.io/Trello-Plugin/img/keel-logo.png`). Trello takes that icon from the portal, not from the code. Board buttons use the orange icons in `public/img/icons/`.
+   Clerkly's name and icon (shown in Trello's Power-Ups menu) come from the Power-Up admin portal, not the code: open the Power-Up there (it was called Keel before the rename) → **Basic information** → set **Name** to `Clerkly` and, under **Icon**, upload `public/img/clerkly-logo.png` (or use the URL `https://cristimarin9-blip.github.io/Trello-Plugin/img/clerkly-logo.png`). Trello takes that icon from the portal, not from the code. Board buttons use the orange icons in `public/img/icons/`.
    Opening it shows a blank page — that is correct, the connector has no visible content.
    Open `https://cristimarin9-blip.github.io/Trello-Plugin/views/settings.html` instead: you should see the settings form (it will complain it is not inside Trello, which is fine).
 
@@ -74,14 +74,14 @@ Every later push to `main` that touches `public/` redeploys automatically.
 
 1. Go to **https://trello.com/power-ups/admin** and click **New**.
 2. Under **Basic information** fill in:
-   * **Name**: Keel
+   * **Name**: Clerkly
    * **Workspace**: the workspace whose boards will use it (custom Power-Ups are only visible inside this workspace)
    * **Iframe connector URL**: `https://cristimarin9-blip.github.io/Trello-Plugin/`
    * Email / support contact / author: your details
 3. Open **Authorization → OAuth 2.0** in the left menu:
-   * **Client security type**: Public (Keel has no server, so there is no secret).
+   * **Client security type**: Public (Clerkly has no server, so there is no secret).
    * **Callback URL(s)**: paste exactly `https://cristimarin9-blip.github.io/Trello-Plugin/views/oauth-callback.html` and click **Add**.
-   * **Scopes**: *Read boards* and *Write boards* are pre-ticked and are all Keel needs. Leave the rest unticked.
+   * **Scopes**: *Read boards* and *Write boards* are pre-ticked and are all Clerkly needs. Leave the rest unticked.
    * Click **Save**.
 4. Copy the **Client ID** shown on that page and put it in `public/js/config.js`:
 
@@ -91,7 +91,7 @@ export const OAUTH_CLIENT_ID = 'paste-your-client-id-here';
 
    The Client ID is a public identifier, so committing it is normal. Commit, push to `main` (or merge) and wait for the Pages deploy.
 
-You can ignore **Authorization → Trello Auth**. That is the older API-key flow; Keel uses OAuth 2.0 instead.
+You can ignore **Authorization → Trello Auth**. That is the older API-key flow; Clerkly uses OAuth 2.0 instead.
 
 ### Step 4 — Tick the capabilities in the admin portal
 
@@ -114,9 +114,9 @@ Trello only calls the capabilities you enable. In the Power-Up admin open the **
 
 ### Step 5 — Add it to a board and authorise
 
-1. Open a board in that workspace → **Power-Ups** (top bar or board menu) → **Custom** tab → **Keel → Add**.
-2. The settings popup opens (it also opens later from the Power-Up's gear icon). Click **Authorise**: Trello's consent screen opens in a popup, click **Allow**, and the popup closes itself. This grants Keel an OAuth 2.0 token to read and write cards on your behalf, which card history, checklist tools, routines, bulk and scheduled actions need. Each team member authorises once per workspace; tokens refresh themselves and only need renewing if unused for 90 days.
-3. Open any card: you should see the **Keel** section with the tabs, and the new card buttons on the right.
+1. Open a board in that workspace → **Power-Ups** (top bar or board menu) → **Custom** tab → **Clerkly → Add**.
+2. The settings popup opens (it also opens later from the Power-Up's gear icon). Click **Authorise**: Trello's consent screen opens in a popup, click **Allow**, and the popup closes itself. This grants Clerkly an OAuth 2.0 token to read and write cards on your behalf, which card history, checklist tools, routines, bulk and scheduled actions need. Each team member authorises once per workspace; tokens refresh themselves and only need renewing if unused for 90 days.
+3. Open any card: you should see the **Clerkly** section with the tabs, and the new card buttons on the right.
 
 If something does not appear, do a hard refresh (Ctrl/Cmd + Shift + R) — Trello caches the connector.
 
@@ -161,7 +161,7 @@ Test it in a browser: `<worker-url>/company/00000006` should return JSON for a r
 
 **6c. Point the Power-Up at it**
 
-Put the worker URL in `CH_PROXY_URL` in `public/js/config.js` and push to `main`; every board then uses it. (Keel's is already set to `https://trello-companies-house-proxy.kabooom.workers.dev`.) To use a different worker on one board only: Power-Up gear icon → **Settings** → **Proxy URL** → **Save settings**.
+Put the worker URL in `CH_PROXY_URL` in `public/js/config.js` and push to `main`; every board then uses it. (Clerkly's is already set to `https://trello-companies-house-proxy.kabooom.workers.dev`.) To use a different worker on one board only: Power-Up gear icon → **Settings** → **Proxy URL** → **Save settings**.
 
 Now open a client card → **Company** tab → type the company number and click **Look up**, or type part of the company name and click **Search**, then click the right company in the list. The card front gets badges for accounts, confirmation statement and estimated corporation-tax deadlines, coloured red/orange/yellow/green by proximity. The company details refresh automatically every time the card is opened.
 
@@ -172,9 +172,9 @@ Now open a client card → **Company** tab → type the company number and click
 * **Changing the Power-Up**: edit files under `public/`, push to `main`, wait ~1 minute, hard-refresh Trello.
 * **Database changes**: new columns go in `worker/schema.sql` (fresh databases) and a numbered file in `worker/migrations/` (existing databases: `npx wrangler d1 execute keel-fields --remote --file=migrations/<file>.sql`), applied before deploying the worker that needs them.
 * **Changing the worker**: anything under `worker/` is not deployed by GitHub; run `npx wrangler deploy` in `worker/` (it has two modules, `src/index.js` and `src/fields.js`, plus the D1 binding in `wrangler.toml`, so use wrangler rather than pasting into the dashboard editor).
-* **Fields storage**: field definitions and values (and the client stage history, `card_log`) live in the D1 database `keel-fields` on the Cloudflare account (schema in `worker/schema.sql`). The worker only reads or writes after Trello confirms, with the user's own Keel authorisation, that they can open that board or card. Fields therefore need each person to have clicked **Authorise**.
+* **Fields storage**: field definitions and values (and the client stage history, `card_log`) live in the D1 database `keel-fields` on the Cloudflare account (schema in `worker/schema.sql`). The worker only reads or writes after Trello confirms, with the user's own Clerkly authorisation, that they can open that board or card. Fields therefore need each person to have clicked **Authorise**.
 * **Checks before pushing**: `npm run check` parses every module and runs the date/number unit tests; `npm run smoke` loads every page in headless Chromium with a fake Trello client (needs Playwright installed locally: `npm i -D playwright && npx playwright install chromium`). The **Check** GitHub Action runs `npm run check` on every push.
-* **Testing without deploying**: Trello only loads HTTPS pages, so serve `public/` locally (`npm run serve`) and expose it with a tunnel such as `npx cloudflared tunnel --url http://localhost:8080` or ngrok, then create a second Power-Up ("Keel DEV") in the admin portal pointing at the tunnel URL.
+* **Testing without deploying**: Trello only loads HTTPS pages, so serve `public/` locally (`npm run serve`) and expose it with a tunnel such as `npx cloudflared tunnel --url http://localhost:8080` or ngrok, then create a second Power-Up ("Clerkly DEV") in the admin portal pointing at the tunnel URL.
 * **Other workspaces**: a custom Power-Up is only listed in the workspace chosen in step 3. Create another Power-Up entry per workspace (same URL), or go through Trello's public-listing review.
 
 ## Troubleshooting
@@ -184,7 +184,7 @@ Now open a client card → **Company** tab → type the company number and click
 | Power-Up not in the **Custom** tab | Board is not in the workspace chosen in the admin portal |
 | No buttons/badges after adding | Capabilities not ticked (step 4), or Trello cache — hard refresh |
 | "Authorise" popup shows an error or never closes | Callback URL in the OAuth 2.0 tab does not match `.../views/oauth-callback.html` exactly, the OAuth 2.0 settings were not saved, or `OAUTH_CLIENT_ID` is still the placeholder (step 3) |
-| "Authorisation could not be completed: Failed to call opener.authorize()" | The Keel window that started sign-in closed before the sign-in window came back. Sign-in now runs in a Keel window that stays open: Power-Up gear → Settings → Authorise → **Authorise**, click **Allow**, and keep the Keel window open until the sign-in window closes by itself |
+| "Authorisation could not be completed: Failed to call opener.authorize()" | The Clerkly window that started sign-in closed before the sign-in window came back. Sign-in now runs in a Clerkly window that stays open: Power-Up gear → Settings → Authorise → **Authorise**, click **Allow**, and keep the Clerkly window open until the sign-in window closes by itself |
 | Authorised on one board but not another | OAuth 2.0 tokens for Power-Ups are per workspace; authorise again on a board in the other workspace |
 | Checklist / History tab says "Authorise…" | That browser has not authorised yet — Power-Up gear → Settings → Authorise |
 | Fields tab says "Trello did not allow access" | Authorise again (Power-Up settings → Authorise); the person must be able to open the card in Trello |

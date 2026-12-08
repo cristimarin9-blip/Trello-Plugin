@@ -5,7 +5,7 @@ export const SECTIONS = {
   handover: { label: 'Handover note', hint: 'Your note for the person taking over; printed in a highlighted box' },
   summary: { label: 'Card summary', hint: 'Board, list, due date, members, labels, priority', opts: { link: { label: 'Card link', default: true } } },
   description: { label: 'Description', hint: 'The card description' },
-  fields: { label: 'Fields', hint: 'Keel field values, grouped by section tab', opts: { show: { label: 'Which fields', default: 'filled', choices: { filled: 'Only fields with a value', visible: 'Fields shown on the card', all: 'All fields' } } } },
+  fields: { label: 'Fields', hint: 'Clerkly field values, grouped by section tab', opts: { show: { label: 'Which fields', default: 'filled', choices: { filled: 'Only fields with a value', visible: 'Fields shown on the card', all: 'All fields' } } } },
   crm: { label: 'Client stages', hint: 'Tracks with stage, since when, deadline and note', opts: { notes: { label: 'Notes', default: true } } },
   company: { label: 'Companies House', hint: 'Company details and filing deadlines', opts: { officers: { label: 'Officers', default: true } } },
   checklists: { label: 'Checklists', hint: 'Every checklist with ticked and open items', opts: { order: { label: 'Order', default: 'numbered', choices: { numbered: 'Numbered checklist order', tab: 'As filtered & sorted on the Checklist tab' } }, hideDone: { label: 'Only open items', default: false } } },

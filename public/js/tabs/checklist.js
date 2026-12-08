@@ -3,7 +3,7 @@
 // one "↳ " per level. This tab renders them indented and numbered (1, 1.1, 1.2…)
 // and lets you move, indent/outdent, tick and add items via the REST API.
 // Each tick can also take a state (Waiting, Almost complete, Query…) from the ▾ beside it;
-// the states are kept by the Keel worker, Trello keeps its own ticked / not ticked.
+// the states are kept by the Clerkly worker, Trello keeps its own ticked / not ticked.
 import { cards as cardsApi, checklists as checklistsApi, isAuthorized } from '../lib/trello-api.js';
 import { api as fieldsApi, COLORS, newId } from '../lib/fields.js';
 import { TICK_ICONS } from '../lib/field-styles.js';

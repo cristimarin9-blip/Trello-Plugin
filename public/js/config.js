@@ -1,10 +1,10 @@
 // ---------------------------------------------------------------------------
 // Power-Up configuration. Values come from the Trello admin portal
-// (https://trello.com/power-ups/admin -> Keel -> Authorization -> OAuth 2.0).
+// (https://trello.com/power-ups/admin -> Clerkly -> Authorization -> OAuth 2.0).
 // ---------------------------------------------------------------------------
 
 // Shown in the card-back section title and the settings popup.
-export const APP_NAME = 'Keel';
+export const APP_NAME = 'Clerkly';
 
 // OAuth 2.0 "Client ID" from the OAuth 2.0 tab (security type: Public).
 // It is a public identifier, safe to commit. There is no secret for public clients.

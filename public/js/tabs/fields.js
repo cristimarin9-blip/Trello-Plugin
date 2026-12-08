@@ -6,7 +6,7 @@ import { openAuthorize } from '../features/settings.js';
 import { el, clear, setStatus } from '../lib/util.js';
 
 function needsAuth(root, t, ctx) {
-  root.append(el('p', {}, 'Fields are stored by Keel, so Keel needs your permission first.'),
+  root.append(el('p', {}, 'Fields are stored by Clerkly, so Clerkly needs your permission first.'),
     el('button', { class: 'primary', onclick: () => openAuthorize(t, () => ctx.refresh()) }, 'Authorise'));
 }
 

@@ -1,6 +1,6 @@
 // Card-back tab: who viewed this card and when. The summary (per person) lives in the card's
 // Trello storage; the full history (every view, at most one per person per 30 minutes) comes
-// from the Keel worker and needs Authorise.
+// from the Clerkly worker and needs Authorise.
 import { KEYS } from '../config.js';
 import { get, remove } from '../lib/storage.js';
 import { api as fieldsApi } from '../lib/fields.js';
@@ -81,7 +81,7 @@ export default {
         await Promise.all([remove(t, 'card', KEYS.views), fieldsApi.clearSeen(t, card.id).catch(() => {})]);
         ctx.refresh();
       } }, 'Clear view log')),
-      el('p', { class: 'notice hint' }, 'Trello does not expose real "card viewed" events. Keel records a view when a member opens this card with the Power-Up enabled, at most once per 30 minutes per person. The history lists views by members who have authorised Keel.')
+      el('p', { class: 'notice hint' }, 'Trello does not expose real "card viewed" events. Clerkly records a view when a member opens this card with the Power-Up enabled, at most once per 30 minutes per person. The history lists views by members who have authorised Clerkly.')
     );
   }
 };

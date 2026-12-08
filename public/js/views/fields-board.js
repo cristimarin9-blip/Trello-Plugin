@@ -59,7 +59,7 @@ async function render() {
     else drawImport(body, ctx);
   } catch (err) {
     if (err instanceof NeedsAuthError) {
-      body.append(el('div', { class: 'empty-state' }, el('p', {}, 'Fields are stored by Keel, so Keel needs your permission first.'),
+      body.append(el('div', { class: 'empty-state' }, el('p', {}, 'Fields are stored by Clerkly, so Clerkly needs your permission first.'),
         el('button', { class: 'primary', onclick: () => openAuthorize(t) }, 'Authorise'),
         el('p', { class: 'muted' }, el('small', {}, 'After authorising, open Fields again.'))));
     } else {

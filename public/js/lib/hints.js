@@ -1,4 +1,4 @@
-// How much instruction text Keel shows ("Click a box to tick it…" and the like), per person:
+// How much instruction text Clerkly shows ("Click a box to tick it…" and the like), per person:
 // full, short (one line; click it to read the rest) or off. Saved in the member's private
 // Trello data so it follows them to every board and device; a copy in localStorage applies
 // it at once when a page opens, before Trello answers.

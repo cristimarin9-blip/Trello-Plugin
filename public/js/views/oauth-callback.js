@@ -1,5 +1,5 @@
 // OAuth 2.0 redirect page: must call redirectUriCallback() so the authorize() call in
-// the Keel window that started sign-in can exchange the code for tokens. That window
+// the Clerkly window that started sign-in can exchange the code for tokens. That window
 // must still be open; if it is not, explain how to finish.
 import { initIframe } from '../lib/iframe.js';
 import { el, setStatus } from '../lib/util.js';
@@ -13,13 +13,13 @@ function explain(message) {
   app.append(
     el('p', {}, el('strong', {}, 'Sign-in did not finish.')),
     lost
-      ? el('p', {}, 'The Keel window that started sign-in was closed (or Trello reloaded it) before this window came back, so it could not receive the result.')
+      ? el('p', {}, 'The Clerkly window that started sign-in was closed (or Trello reloaded it) before this window came back, so it could not receive the result.')
       : el('p', {}, `Trello reported: ${message}`),
     el('p', {}, 'To finish:'),
     el('ol', {},
       el('li', {}, 'Close this window.'),
-      el('li', {}, 'In Trello, open Keel\'s settings (the Power-Up\'s gear icon) and click Authorise. A Keel window opens with an Authorise button: click it.'),
-      el('li', {}, 'Click Allow, and keep the Keel window open until this sign-in window closes by itself.')));
+      el('li', {}, 'In Trello, open Clerkly\'s settings (the Power-Up\'s gear icon) and click Authorise. A Clerkly window opens with an Authorise button: click it.'),
+      el('li', {}, 'Click Allow, and keep the Clerkly window open until this sign-in window closes by itself.')));
   setStatus('');
 }
 

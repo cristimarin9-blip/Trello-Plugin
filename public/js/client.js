@@ -17,7 +17,7 @@ import * as settings from './features/settings.js';
 import * as fields from './features/fields.js';
 import * as print from './features/print.js';
 
-const ICON = new URL('../img/keel-logo.svg', import.meta.url).href;
+const ICON = new URL('../img/clerkly-logo.svg', import.meta.url).href;
 const BOARD_ICON = {
   dark: new URL('../img/icon-dark.svg', import.meta.url).href,
   light: new URL('../img/icon-light.svg', import.meta.url).href

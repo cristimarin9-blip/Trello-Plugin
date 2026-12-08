@@ -22,7 +22,7 @@ async function start(button) {
     await authorize(t);
     busy = false;
     clear(app);
-    app.append(el('p', { class: 'auth-ok' }, '✅ Keel is authorised for this workspace.'));
+    app.append(el('p', { class: 'auth-ok' }, '✅ Clerkly is authorised for this workspace.'));
     setStatus('');
     fit(t);
     setTimeout(close, 1500);
@@ -43,15 +43,15 @@ async function render() {
   }
   const authed = await isAuthorized(t);
   app.append(el('p', {}, authed
-    ? 'Keel can already act on your behalf in this workspace. Authorise again only if something says access is missing.'
-    : 'Allow Keel to read and update cards on your behalf. This is needed for Fields, card history, checklist tools, routines, bulk and scheduled actions. Access is granted per workspace.'));
+    ? 'Clerkly can already act on your behalf in this workspace. Authorise again only if something says access is missing.'
+    : 'Allow Clerkly to read and update cards on your behalf. This is needed for Fields, card history, checklist tools, routines, bulk and scheduled actions. Access is granted per workspace.'));
   app.append(el('ol', { class: 'auth-steps' },
     el('li', {}, 'Click ', el('strong', {}, authed ? 'Authorise again' : 'Authorise'), ' below.'),
     el('li', {}, 'In the window that opens, check the workspace and click ', el('strong', {}, 'Allow'), '.'),
     el('li', {}, 'That window closes by itself. ', el('strong', {}, 'Keep this window open'), ' until it does.')));
   const button = el('button', { class: authed ? '' : 'primary', onclick: () => start(button) }, authed ? 'Authorise again' : 'Authorise');
   app.append(el('p', { class: 'row' }, button, el('button', { onclick: close }, authed ? 'Close' : 'Not now')));
-  if (authed) app.append(el('p', { class: 'muted hint' }, el('small', {}, 'To revoke access, remove Keel from the connected apps in your Atlassian account settings.')));
+  if (authed) app.append(el('p', { class: 'muted hint' }, el('small', {}, 'To revoke access, remove Clerkly from the connected apps in your Atlassian account settings.')));
   fit(t);
 }
 t.render(render);

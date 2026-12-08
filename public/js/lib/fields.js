@@ -1,4 +1,4 @@
-// Keel "Fields": custom fields per board, stored in the Keel worker's D1 database
+// Clerkly "Fields": custom fields per board, stored in the Clerkly worker's D1 database
 // (no 4 KB Trello limit). Every request carries the user's Trello token; the worker
 // checks with Trello that the user can open the board/card before reading or writing.
 import { CH_PROXY_URL } from '../config.js';
@@ -143,7 +143,7 @@ export const SAMPLE_CARD = { id: '000000000000000000000002', name: 'Example clie
 // --- API ----------------------------------------------------------------------
 
 export class NeedsAuthError extends Error {
-  constructor() { super('Authorise Keel to use Fields: Power-Up settings → Authorise.'); this.name = 'NeedsAuthError'; }
+  constructor() { super('Authorise Clerkly to use Fields: Power-Up settings → Authorise.'); this.name = 'NeedsAuthError'; }
 }
 
 async function baseUrl(t) {
@@ -160,7 +160,7 @@ async function request(t, method, path, body) {
     body: body ? JSON.stringify(body) : undefined
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 404 && !data.error) throw new Error('The Keel worker does not have Fields yet: redeploy worker/ (README step 6).');
+  if (res.status === 404 && !data.error) throw new Error('The Clerkly worker does not have Fields yet: redeploy worker/ (README step 6).');
   if (!res.ok) throw new Error(data.error || `Fields request failed (${res.status})`);
   return data;
 }
@@ -373,7 +373,7 @@ export async function boardChecklists(t, boardId) {
     }
     return map;
   } catch (err) {
-    console.warn('Keel: checklist counts unavailable', err.message);
+    console.warn('Clerkly: checklist counts unavailable', err.message);
     return null;
   }
 }
@@ -429,7 +429,7 @@ export function csvCell(value) {
 
 // --- Change markers ---------------------------------------------------------------
 // Badges are drawn by the connector iframe from a cached copy of the board's data.
-// After a change, Keel bumps a tiny pluginData marker so Trello redraws the badges
+// After a change, Clerkly bumps a tiny pluginData marker so Trello redraws the badges
 // and the connector knows its copy is stale.
 export const REV_KEY = 'fieldsRev';
 
@@ -450,7 +450,7 @@ export async function cachedBoard(t, boardId) {
   const fresh = c && c.boardId === boardId && Date.now() - c.at < BOARD_TTL_MS && boardRev <= c.at && cardRev <= c.at;
   if (!fresh) {
     const at = Date.now();
-    boardCache = { boardId, at, promise: api.board(t, boardId).catch((err) => { console.warn('Keel fields unavailable', err.message); return null; }) };
+    boardCache = { boardId, at, promise: api.board(t, boardId).catch((err) => { console.warn('Clerkly fields unavailable', err.message); return null; }) };
   }
   return boardCache.promise;
 }

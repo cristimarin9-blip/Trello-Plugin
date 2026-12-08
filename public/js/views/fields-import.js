@@ -1,17 +1,17 @@
 // "Import": scan other Power-Ups' data on this board (e.g. Amazing Fields) through the
-// Trello API, read-only, and keep a copy in Keel's database to set up an import from.
+// Trello API, read-only, and keep a copy in Clerkly's database to set up an import from.
 import { api } from '../lib/fields.js';
 import { api as trello } from '../lib/trello-api.js';
 import { clear, el, setStatus } from '../lib/util.js';
 
-// Keel's own pluginData keys, used to tell Keel's data apart from other Power-Ups'.
+// Clerkly's own pluginData keys, used to tell Clerkly's data apart from other Power-Ups'.
 const KEEL_KEYS = ['priority', 'company', 'views', 'parent', 'children', 'crm', 'schedule', 'features', 'routines', 'audit', 'settings', 'scheduleLog', 'fieldsRev', 'handover', 'printLayout', 'checkSort'];
 
 function parse(value) {
   try { return JSON.parse(value); } catch { return value; }
 }
 
-export function isKeel(entry) {
+export function isClerkly(entry) {
   const v = parse(entry.value);
   return !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => KEEL_KEYS.includes(k));
 }
@@ -22,7 +22,7 @@ export function drawImport(root, ctx) {
   const scanBtn = el('button', { class: 'primary', onclick: scan }, 'Scan this board');
   root.append(el('div', { class: 'import-box' },
     el('h3', {}, 'Bring fields over from another Power-Up'),
-    el('p', {}, 'Look for data that other Power-Ups (such as Amazing Fields) keep on this board and its cards, so it can be copied into Keel\'s fields.'),
+    el('p', {}, 'Look for data that other Power-Ups (such as Amazing Fields) keep on this board and its cards, so it can be copied into Clerkly\'s fields.'),
     el('p', { class: 'muted hint' }, el('small', {}, 'Scanning only reads. Nothing is changed in Trello or in the other Power-Up.')),
     scanBtn, out));
 
@@ -37,7 +37,7 @@ export function drawImport(root, ctx) {
       ]);
       const plugins = new Map();
       const note = (entry, where) => {
-        if (isKeel(entry)) return;
+        if (isClerkly(entry)) return;
         const p = plugins.get(entry.idPlugin) || { id: entry.idPlugin, board: 0, cards: 0, chars: 0, keys: new Set() };
         p[where] += 1;
         p.chars += String(entry.value || '').length;
@@ -59,7 +59,7 @@ export function drawImport(root, ctx) {
       const saveBtn = el('button', { class: 'primary', onclick: async () => {
         saveBtn.disabled = true;
         try {
-          const keep = (list) => (list || []).filter((e) => !isKeel(e)).map((e) => ({ idPlugin: e.idPlugin, scope: e.scope, access: e.access, value: e.value }));
+          const keep = (list) => (list || []).filter((e) => !isClerkly(e)).map((e) => ({ idPlugin: e.idPlugin, scope: e.scope, access: e.access, value: e.value }));
           const sample = { scannedAt: new Date().toISOString(), board: keep(boardData), cards: [] };
           let size = JSON.stringify(sample).length;
           for (const c of cards || []) {
@@ -77,7 +77,7 @@ export function drawImport(root, ctx) {
           saveBtn.disabled = false;
         }
       } }, 'Save a copy for import setup');
-      out.append(el('p', {}, 'The import can be set up from a copy of this data. The copy is stored in Keel\'s own database (your Cloudflare account) and is only used for that.'), saveBtn);
+      out.append(el('p', {}, 'The import can be set up from a copy of this data. The copy is stored in Clerkly\'s own database (your Cloudflare account) and is only used for that.'), saveBtn);
     } catch (err) {
       setStatus(err.message, 'error');
     } finally {

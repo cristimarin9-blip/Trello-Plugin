@@ -9,7 +9,7 @@
 //   GET /company/:number   -> profile + filing deadlines + active officers
 //   GET /search?q=name     -> up to 10 matching companies (number, name, status, address)
 //   GET /health            -> "ok"
-//   /fields/...            -> Keel "Fields" storage in D1 (see handleFields below);
+//   /fields/...            -> Clerkly "Fields" storage in D1 (see handleFields below);
 //                             every call needs the user's Trello token and is checked
 //                             against Trello before any data is read or written.
 
@@ -145,7 +145,7 @@ async function sha256(text) {
 
 function bearerToken(request) {
   const m = (request.headers.get('Authorization') || '').match(/^Bearer\s+([^\s]{10,4096})$/);
-  if (!m) throw new HttpError(401, 'Authorise Keel first: Power-Up settings → Authorise');
+  if (!m) throw new HttpError(401, 'Authorise Clerkly first: Power-Up settings → Authorise');
   return m[1];
 }
 
@@ -157,7 +157,7 @@ async function verifyAccess(token, kind, id) {
   if (hit && hit.exp > Date.now()) return hit;
   const path = kind === 'card' ? `/cards/${id}?fields=idBoard` : `/boards/${id}?fields=id`;
   const res = await fetch(`${TRELLO_BASE}${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
-  if ([400, 401, 403, 404].includes(res.status)) throw new HttpError(403, 'Trello did not allow access: authorise Keel again (Power-Up settings → Authorise), or check you can open this card');
+  if ([400, 401, 403, 404].includes(res.status)) throw new HttpError(403, 'Trello did not allow access: authorise Clerkly again (Power-Up settings → Authorise), or check you can open this card');
   if (!res.ok) throw new HttpError(502, `Could not check access with Trello (${res.status}), try again shortly`);
   const body = await res.json();
   const boardId = kind === 'card' ? body.idBoard : body.id;
@@ -213,7 +213,7 @@ async function loadCard(env, cardId) {
  * POST  /fields/board/:boardId/sample   <- any JSON (other Power-Ups' data, kept for setting up an import)
  * GET   /fields/card/:cardId            -> { boardId, fields, values, visible }
  * GET   /fields/card/:cardId/log        -> { events: [{ at, member, kind, data }] }  newest first (up to 200)
- * POST  /fields/card/:cardId/log        <- { kind, data }  records a Keel change (e.g. a client stage move);
+ * POST  /fields/card/:cardId/log        <- { kind, data }  records a Clerkly change (e.g. a client stage move);
  *                                          the person is taken from the Trello token, not from the request
  * PATCH /fields/card/:cardId            <- { values?: { fieldId: value|null }, visible?: [fieldId]|null }
  * GET   /fields/card/:cardId/ticks      -> { states: { checkItemId: state }, defs, cardDefs }  checklist tick states

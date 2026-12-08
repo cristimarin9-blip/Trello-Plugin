@@ -203,7 +203,7 @@ assert.deepEqual(badgesFor([{ id: 'c', name: 'VAT', type: 'choice', badge: true,
     ['✓ Done', '◕ Almost complete', '◑ In progress', '⏳ Waiting', '? Query', '✗ Not done', '– Not needed']);
 }
 // Every field type from the gallery: the worker accepts the definition and a sample value,
-// and Keel can format, sort and badge it.
+// and Clerkly can format, sort and badge it.
 {
   const W = await import('../worker/src/fields.js');
   const FS = await import('../public/js/lib/field-styles.js');
@@ -219,7 +219,7 @@ assert.deepEqual(badgesFor([{ id: 'c', name: 'VAT', type: 'choice', badge: true,
 
   const groups = {};
   for (const tpl of FL.TEMPLATES) groups[tpl.group] = (groups[tpl.group] || 0) + 1;
-  assert.deepEqual(groups, { Basic: 10, Examples: 16, Advanced: 3, 'Progress Bars': 13, Ratings: 19, Toggles: 14, Numbers: 8, Dates: 29, Practice: 8, 'Status ticks': 3 }, 'gallery matches the Amazing Fields catalogue, plus Keel\'s status ticks');
+  assert.deepEqual(groups, { Basic: 10, Examples: 16, Advanced: 3, 'Progress Bars': 13, Ratings: 19, Toggles: 14, Numbers: 8, Dates: 29, Practice: 8, 'Status ticks': 3 }, 'gallery matches the Amazing Fields catalogue, plus Clerkly\'s status ticks');
 
   const made = FL.TEMPLATES.map((tpl) => ({ tpl, field: FL.fromTemplate(tpl) }));
   const clean = W.sanitizeFields(made.map((m) => m.field));

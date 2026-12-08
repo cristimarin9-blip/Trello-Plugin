@@ -30,7 +30,7 @@ export async function recordCardView(t, enabled) {
     if (!on) return;
     const [member, card] = await Promise.all([t.member('id', 'fullName', 'username'), t.card('id')]);
     if (!member || !card || throttled(`card:${card.id}:${member.id}`, CARD_VIEW_GAP_MS)) return;
-    // Full history (every view, by date) in the Keel worker; needs the member to have authorised.
+    // Full history (every view, by date) in the Clerkly worker; needs the member to have authorised.
     fieldsApi.recordSeen(t, card.id).catch(() => {});
     const views = (await get(t, 'card', KEYS.views)) || { viewers: {}, total: 0 };
     const now = Date.now();

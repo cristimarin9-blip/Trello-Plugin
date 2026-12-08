@@ -390,7 +390,7 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .check-filter-toggle.on { background: #e9f2ff; color: var(--blue); font-weight: 600; }
 .check-toolbar[hidden] { display: none; }
 
-/* Instruction text, per person (Keel settings → Your view → Instruction text). */
+/* Instruction text, per person (Clerkly settings → Your view → Instruction text). */
 [data-hints="off"] .hint { display: none; }
 [data-hints="short"] .hint:not(.open) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 [data-hints="short"] .hint:not(.open):hover { color: var(--text, #172b4d); }

@@ -1,5 +1,5 @@
-// The Keel section on the card back. Trello gives each Power-Up one section per card,
-// so instead of several Keel sections this one can show several tabs at once:
+// The Clerkly section on the card back. Trello gives each Power-Up one section per card,
+// so instead of several Clerkly sections this one can show several tabs at once:
 // "Several tabs" turns the tab bar into toggles and shows each chosen tab as a panel,
 // one under another. Ctrl/Cmd/Shift-click a tab does the same in one step.
 import { initIframe, fit } from '../lib/iframe.js';
@@ -107,9 +107,9 @@ function renderNav() {
     }, state.several ? el('span', { class: 'tab-check', 'aria-hidden': 'true' }, on ? '☑' : '☐') : null, tab.label));
   }
   nav.append(el('span', { class: 'grow' }));
-  nav.append(el('button', { class: `tab-tool${state.several ? ' on' : ''}`, 'aria-pressed': String(state.several), title: 'Show several Keel tabs at the same time',
+  nav.append(el('button', { class: `tab-tool${state.several ? ' on' : ''}`, 'aria-pressed': String(state.several), title: 'Show several Clerkly tabs at the same time',
     onclick: () => setSeveral(!state.several) }, state.several ? '✕ One tab' : '⊞ Several tabs'));
-  nav.append(el('button', { class: 'tab-tool', title: 'Keel settings: instruction text, Trello access, board defaults', onclick: () => showSettingsModal(t) }, '⚙ Settings'));
+  nav.append(el('button', { class: 'tab-tool', title: 'Clerkly settings: instruction text, Trello access, board defaults', onclick: () => showSettingsModal(t) }, '⚙ Settings'));
 }
 
 async function renderTab(tab, root) {

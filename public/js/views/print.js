@@ -25,7 +25,7 @@ let handover = '';
 // --- Data -------------------------------------------------------------------------------
 
 async function settle(promise, fallback) {
-  try { return await promise; } catch (err) { console.warn('Keel print:', err.message); return fallback; }
+  try { return await promise; } catch (err) { console.warn('Clerkly print:', err.message); return fallback; }
 }
 
 async function loadData() {
@@ -83,7 +83,7 @@ const RENDER = {
   description: () => (data.card.desc && data.card.desc.trim() ? renderNotes(data.card.desc) : null),
 
   fields: (opts) => {
-    if (!data.fields) return data.authed ? null : el('p', { class: 'p-muted' }, 'Authorise Keel to include field values.');
+    if (!data.fields) return data.authed ? null : el('p', { class: 'p-muted' }, 'Authorise Clerkly to include field values.');
     const all = data.fields.fields || [];
     const values = valuesWithComputed(all, data.fields.values || {}, data.card.id, data.fieldCtx || undefined);
     const shownIds = new Set(visibleFields(all, data.fields.visible).map((f) => f.id));
@@ -147,7 +147,7 @@ const RENDER = {
   },
 
   checklists: (opts) => {
-    if (!data.checklists) return data.authed ? null : el('p', { class: 'p-muted' }, 'Authorise Keel to include checklists.');
+    if (!data.checklists) return data.authed ? null : el('p', { class: 'p-muted' }, 'Authorise Clerkly to include checklists.');
     const lists = data.checklists.filter((l) => (l.checkItems || []).length);
     if (!lists.length) return null;
     // Same as the Checklist tab: numbered 1, 1.1…, each box showing its tick state.
@@ -196,7 +196,7 @@ const RENDER = {
   },
 
   comments: (opts) => {
-    if (!data.comments) return data.authed ? null : el('p', { class: 'p-muted' }, 'Authorise Keel to include comments.');
+    if (!data.comments) return data.authed ? null : el('p', { class: 'p-muted' }, 'Authorise Clerkly to include comments.');
     const list = data.comments.slice(0, opts.count);
     if (!list.length) return null;
     return el('div', {}, list.map((a) => el('div', { class: 'p-comment' },
@@ -233,7 +233,7 @@ function renderPage(target) {
   if (blocks.length === 1) blocks.push({ node: el('p', { class: 'p-muted' }, 'Nothing selected to print. Tick some sections on the left.') });
   const sheetClass = `p-page p-sheet font-${p.font}`;
   const sheets = paginate(blocks, { host: target, sheetClass, footer: p.footer });
-  const by = `Prepared by ${data.me.fullName || data.me.username || 'Keel user'} on ${formatDateTime(new Date())}`;
+  const by = `Prepared by ${data.me.fullName || data.me.username || 'Clerkly user'} on ${formatDateTime(new Date())}`;
   sheets.forEach((nodes, i) => {
     if (sheets.length > 1) target.append(el('div', { class: 'p-sheet-label no-print' }, `Sheet ${i + 1} of ${sheets.length}`));
     target.append(el('article', { class: sheetClass, 'aria-label': `Sheet ${i + 1} of ${sheets.length}` },
@@ -330,7 +330,7 @@ function render() {
     }
   }
   editor.append(el('fieldset', { class: 'fm-sec' }, el('legend', {}, 'Page'), page));
-  if (!data.authed) editor.append(el('p', { class: 'notice' }, 'Checklists, comments and field values need Keel to be authorised (Power-Up settings → Authorise).'));
+  if (!data.authed) editor.append(el('p', { class: 'notice' }, 'Checklists, comments and field values need Clerkly to be authorised (Power-Up settings → Authorise).'));
 
   refresh();
 }
