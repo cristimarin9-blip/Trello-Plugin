@@ -338,14 +338,14 @@ for (const [label, age, expectCall] of [['stale', 3 * 86400000, true], ['just ch
 }
 
 // --- Fields: set up, fill in, visible fields, badges, table, views, CSV ----------
-const store = { boards: {}, cards: {}, views: [], logs: {}, ticks: {}, cardTickDefs: {} };
+const store = { boards: {}, cards: {}, views: [], logs: {}, ticks: {}, cardTickDefs: {}, seen: {} };
 await context.route('https://trello-companies-house-proxy.kabooom.workers.dev/fields/**', async (route) => {
   const req = route.request();
-  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, PATCH, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Accept, Content-Type, Authorization' };
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, PATCH, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Accept, Content-Type, Authorization' };
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
   const reply = (status, body) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) });
   if (req.headers().authorization !== 'Bearer test-token') return reply(401, { error: 'Authorise Keel first' });
-  const [, kind, id, sub] = new URL(req.url()).pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(views|sample|log|ticks))?/);
+  const [, kind, id, sub] = new URL(req.url()).pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(views|sample|log|ticks|seen))?/);
   const body = req.postData() ? JSON.parse(req.postData()) : null;
   const boardOf = () => store.boards.b1 || { fields: [], updatedAt: 0 };
   if (sub === 'views') { store.views = body.views; return reply(200, { views: store.views }); }
@@ -355,6 +355,16 @@ await context.route('https://trello-companies-house-proxy.kabooom.workers.dev/fi
     if (req.method() === 'PATCH') for (const [k, v] of Object.entries(body.states)) { if (v === null) delete mine[k]; else mine[k] = v; }
     if (req.method() === 'PUT') store.cardTickDefs[id] = body.cardDefs && body.cardDefs.length ? body.cardDefs : null;
     return reply(200, { states: mine, defs: store.tickDefs || null, cardDefs: store.cardTickDefs[id] || null });
+  }
+  if (sub === 'seen') {
+    const list = (store.seen[id] = store.seen[id] || []);
+    if (req.method() === 'DELETE') { list.length = 0; return reply(200, { cleared: true }); }
+    if (req.method() === 'POST') {
+      if (list[0] && Date.now() - list[0].at < 30 * 60 * 1000) return reply(200, { recorded: false });
+      list.unshift({ at: Date.now(), member: 'Ann Example', memberId: 'm1' });
+      return reply(200, { recorded: true });
+    }
+    return reply(200, { views: list });
   }
   if (sub === 'log') {
     const list = (store.logs[id] = store.logs[id] || []);
@@ -1194,6 +1204,39 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   }
   errors.forEach((x) => problems.push(`checklist: ${x}`));
   console.log(`${errors.length ? '✗' : '✓'} checklist: tick states`);
+  await page.close();
+}
+
+{ // Who viewed: every view (once per person per 30 minutes), newest first, by day.
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await page.addInitScript(() => { window.__token = 'test-token'; });
+  const now = Date.now();
+  store.seen.c1 = Array.from({ length: 60 }, (_, k) => ({ at: now - (k + 1) * 3 * 60 * 60 * 1000, member: k % 2 ? 'Bob Smith' : 'Ann Example', memberId: k % 2 ? 'm2' : 'm1' }));
+  await page.goto(`${BASE}/views/card-back.html`, { waitUntil: 'networkidle' });
+  // Opening a card runs the view recorder (in Trello it runs from the Power-Up's connector).
+  const open = () => page.evaluate(async () => { const m = await import('../js/features/views.js'); await m.recordCardView(window.__makeT(), { viewers: true }); });
+  await open();
+  await page.waitForTimeout(400);
+  // Opening the card recorded a view (the newest one was over 30 minutes ago).
+  if (store.seen.c1.length !== 61 || store.seen.c1[0].member !== 'Ann Example' || now - store.seen.c1[0].at > 60000) errors.push(`view not recorded on open: ${store.seen.c1.length}`);
+  await page.locator('.tabs button.tab', { hasText: 'Who viewed' }).click();
+  await page.locator('.view-row').first().waitFor();
+  if ((await page.locator('.view-row').count()) !== 50) errors.push(`first page: ${await page.locator('.view-row').count()} rows`);
+  const days = await page.locator('.view-day').allTextContents();
+  if (days[0] !== 'Today' || !days.includes('Yesterday') || new Set(days).size !== days.length) errors.push(`days: ${days.join(' | ')}`);
+  await page.locator('button', { hasText: 'Show 11 more' }).click();
+  if ((await page.locator('.view-row').count()) !== 61) errors.push('Show more did not show the rest');
+  if (await page.locator('button', { hasText: /more \(/ }).isVisible()) errors.push('Show more should go when everything is shown');
+  // Reopening within 30 minutes does not add another (in a new window too: the worker checks).
+  await page.reload({ waitUntil: 'networkidle' });
+  await open();
+  await page.waitForTimeout(400);
+  if (store.seen.c1.length !== 61) errors.push(`a second view within 30 minutes was recorded: ${store.seen.c1.length}`);
+  if (process.env.SHOTS) { await page.locator('.tabs button.tab', { hasText: 'Who viewed' }).click(); await page.locator('.view-row').first().waitFor(); await page.screenshot({ path: `${process.env.SHOTS}/who-viewed.png`, fullPage: true }); }
+  errors.forEach((x) => problems.push(`who viewed: ${x}`));
+  console.log(`${errors.length ? '✗' : '✓'} who viewed: history`);
   await page.close();
 }
 

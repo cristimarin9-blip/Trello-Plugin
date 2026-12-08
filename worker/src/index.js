@@ -25,7 +25,7 @@ function corsHeaders(env, request) {
   const allowOrigin = allowed.includes('*') ? '*' : allowed.includes(origin) ? origin : allowed[0] || '';
   return {
     'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Methods': 'GET, PUT, PATCH, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, PUT, PATCH, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Accept, Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin'
@@ -170,6 +170,9 @@ async function verifyAccess(token, kind, id) {
 
 // Who a token belongs to (cached like access checks), so history entries name the real person.
 const memberCache = new Map();
+// A member's views of a card are recorded at most once per this long (Who viewed tab).
+const VIEW_GAP_MS = 30 * 60 * 1000;
+
 async function whoAmI(token) {
   const key = await sha256(token);
   const hit = memberCache.get(key);
@@ -214,6 +217,9 @@ async function loadCard(env, cardId) {
  *                                          the person is taken from the Trello token, not from the request
  * PATCH /fields/card/:cardId            <- { values?: { fieldId: value|null }, visible?: [fieldId]|null }
  * GET   /fields/card/:cardId/ticks      -> { states: { checkItemId: state }, defs, cardDefs }  checklist tick states
+ * GET   /fields/card/:cardId/seen       -> { views: [{ at, member, memberId }] }  view history, newest first
+ * POST  /fields/card/:cardId/seen       -> { recorded }  records a view by the caller (once per 30 minutes)
+ * DELETE /fields/card/:cardId/seen      -> { cleared }
  * PUT   /fields/card/:cardId/ticks      <- { cardDefs: [{ id, label, icon, color, complete }] | null }  the card's own extra states
  *                                          (defs: the board's own states, or null for the defaults)
  * GET   /fields/board/:boardId/ticks    -> { defs }
@@ -222,10 +228,10 @@ async function loadCard(env, cardId) {
  */
 async function handleFields(request, url, env) {
   if (!env.DB) throw new HttpError(500, 'Fields storage (D1 binding DB) is not configured on the worker');
-  const m = url.pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(sample|views|log|ticks))?\/?$/);
+  const m = url.pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(sample|views|log|ticks|seen))?\/?$/);
   if (!m) throw new HttpError(404, 'Unknown fields route');
   const [, kind, id, sub] = m;
-  if (sub && !(kind === 'card' ? ['log', 'ticks'] : ['sample', 'views', 'ticks']).includes(sub)) throw new HttpError(404, 'Unknown fields route');
+  if (sub && !(kind === 'card' ? ['log', 'ticks', 'seen'] : ['sample', 'views', 'ticks']).includes(sub)) throw new HttpError(404, 'Unknown fields route');
   const token = bearerToken(request);
   const { boardId } = await verifyAccess(token, kind, id);
   const method = request.method;
@@ -242,6 +248,28 @@ async function handleFields(request, url, env) {
     await env.DB.prepare('INSERT INTO card_log (card_id, board_id, at, member_id, member_name, kind, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
       .bind(id, boardId, at, me.id, me.name, event.kind, JSON.stringify(event.data)).run();
     return { event: { at, member: me.name, ...event } };
+  }
+
+  if (sub === 'seen') {
+    if (method === 'GET') {
+      const rows = await env.DB.prepare('SELECT at, member_id, member_name FROM card_views WHERE card_id = ?1 ORDER BY at DESC, id DESC LIMIT 2000').bind(id).all();
+      return { views: (rows.results || []).map((r) => ({ at: r.at, member: r.member_name, memberId: r.member_id })) };
+    }
+    if (method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM card_views WHERE card_id = ?1').bind(id).run();
+      return { cleared: true };
+    }
+    if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+    const me = await whoAmI(token);
+    if (!me.id) throw new HttpError(403, 'Could not check who you are with Trello');
+    const now = Date.now();
+    const last = await env.DB.prepare('SELECT at FROM card_views WHERE card_id = ?1 AND member_id = ?2 ORDER BY at DESC LIMIT 1').bind(id, me.id).first();
+    if (last && now - last.at < VIEW_GAP_MS) return { recorded: false };
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO card_views (card_id, board_id, at, member_id, member_name) VALUES (?1, ?2, ?3, ?4, ?5)').bind(id, boardId, now, me.id, me.name),
+      env.DB.prepare('DELETE FROM card_views WHERE card_id = ?1 AND id NOT IN (SELECT id FROM card_views WHERE card_id = ?1 ORDER BY at DESC, id DESC LIMIT 2000)').bind(id)
+    ]);
+    return { recorded: true };
   }
 
   const loadDefs = async () => {

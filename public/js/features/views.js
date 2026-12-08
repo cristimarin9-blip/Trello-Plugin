@@ -6,8 +6,9 @@
 import { KEYS } from '../config.js';
 import { get, set } from '../lib/storage.js';
 import { isEnabled } from '../lib/features.js';
+import { api as fieldsApi } from '../lib/fields.js';
 
-const CARD_VIEW_GAP_MS = 5 * 60 * 1000;   // one record per member per 5 minutes per card
+export const CARD_VIEW_GAP_MS = 30 * 60 * 1000; // one record per member per 30 minutes per card (the worker checks too)
 const BOARD_VISIT_GAP_MS = 15 * 60 * 1000; // one record per member per 15 minutes
 const MAX_VIEWERS = 25;
 const MAX_LOG = 12;
@@ -29,6 +30,8 @@ export async function recordCardView(t, enabled) {
     if (!on) return;
     const [member, card] = await Promise.all([t.member('id', 'fullName', 'username'), t.card('id')]);
     if (!member || !card || throttled(`card:${card.id}:${member.id}`, CARD_VIEW_GAP_MS)) return;
+    // Full history (every view, by date) in the Keel worker; needs the member to have authorised.
+    fieldsApi.recordSeen(t, card.id).catch(() => {});
     const views = (await get(t, 'card', KEYS.views)) || { viewers: {}, total: 0 };
     const now = Date.now();
     const prev = views.viewers[member.id];

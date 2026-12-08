@@ -19,7 +19,8 @@ const DB = {
       async run() { const r = stmt.run(...args); return { meta: { changes: Number(r.changes) } }; }
     };
     return api;
-  }
+  },
+  async batch(stmts) { sqlite.exec('BEGIN'); try { for (const s of stmts) await s.run(); sqlite.exec('COMMIT'); } catch (e) { sqlite.exec('ROLLBACK'); throw e; } }
 };
 
 // --- Trello / Cache stand-ins ---------------------------------------------
@@ -278,6 +279,34 @@ assert.equal((await call('GET', `/fields/card/${CARD2}/log`)).body.events.length
   assert.equal((await call('PATCH', `/fields/card/${CARD}/ticks`, { body: { states: { [item(6)]: 'signed' } } })).status, 400, 'a removed card state cannot be used');
   r = await call('PUT', `/fields/card/${CARD}/ticks`, { body: { cardDefs: null } });
   assert.equal(r.status, 200);
+}
+
+// View history: one row per view, at most once per member per card every 30 minutes.
+{
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
+  try {
+    let v = await call('POST', `/fields/card/${CARD}/seen`);
+    assert.equal(v.status, 200, JSON.stringify(v.body));
+    assert.equal(v.body.recorded, true);
+    assert.equal((await call('POST', `/fields/card/${CARD}/seen`)).body.recorded, false, 'not again within 30 minutes');
+    clock += 29 * 60 * 1000;
+    assert.equal((await call('POST', `/fields/card/${CARD}/seen`)).body.recorded, false);
+    clock += 2 * 60 * 1000;
+    assert.equal((await call('POST', `/fields/card/${CARD}/seen`)).body.recorded, true, 'after 30 minutes');
+    assert.equal((await call('POST', `/fields/card/${CARD2}/seen`)).body.recorded, true, 'per card');
+    v = await call('GET', `/fields/card/${CARD}/seen`);
+    assert.equal(v.body.views.length, 2);
+    assert.ok(v.body.views[0].at > v.body.views[1].at, 'newest first');
+    assert.equal(v.body.views[0].member, 'Ann Example');
+    assert.equal((await call('GET', `/fields/card/${STRANGER_CARD}/seen`)).status, 403);
+    assert.equal((await call('POST', `/fields/card/${STRANGER_CARD}/seen`)).status, 403);
+    assert.equal((await call('PUT', `/fields/card/${CARD}/seen`, { body: {} })).status, 405);
+    assert.equal((await call('DELETE', `/fields/card/${CARD}/seen`)).body.cleared, true);
+    assert.deepEqual((await call('GET', `/fields/card/${CARD}/seen`)).body.views, []);
+    assert.equal((await call('GET', `/fields/card/${CARD2}/seen`)).body.views.length, 1, 'other cards kept');
+  } finally { Date.now = realNow; }
 }
 
 // Import sample is stored.
