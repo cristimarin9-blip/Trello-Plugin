@@ -17,7 +17,7 @@ A Trello Power-Up built for an accountancy practice. It adds, to any board you e
 | Scheduled card actions | Card button **Schedule action** (archive, move, complete, set priority at a date/time) |
 | Temporary cards | Card button **Temporary card** (auto-archive after a period) |
 | Bulk card actions | Board button **Bulk actions** |
-| Custom fields: text, multi-line notes, number/money/%, date, segment buttons, dropdown, coloured chips, checkbox, rating, progress bar, link, email, phone, section tabs and headings; per-card visible fields; badges; table view with filter/sort/columns/group/saved views/inline editing/export | Card back → **Fields** tab (**Visible fields**, **Manage fields**) · board button **Fields** (Table view / Add / edit fields / Import) · field badges on the card front |
+| Custom fields: text, multi-line notes, number/money/%, date, segment buttons, dropdown, coloured chips, checkbox, status tick (several states such as ✓ Done, ◕ Almost complete, ⏳ Waiting, ✗ Not done, each with its own icon), rating, progress bar, link, email, phone, section tabs and headings; per-card visible fields; badges; table view with filter/sort/columns/group/saved views/inline editing/export | Card back → **Fields** tab (**Visible fields**, **Manage fields**) · board button **Fields** (Table view / Add / edit fields / Import) · field badges on the card front |
 | Choose which deadlines show on card fronts | Power-Up settings → **Card-front deadlines** |
 | Print a card for handover (choose sections, order, options; save a board default; handover note) | Card button **Print / handover** |
 | See several Keel tabs at once on a card | Keel section → **⊞ Several tabs** (or Ctrl/Cmd-click a tab); panels one under another, **↑ ↓** to reorder |

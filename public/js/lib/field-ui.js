@@ -38,6 +38,12 @@ export function avatar(member) {
   return el('span', { class: 'avatar', title: member.fullName || member.username }, initials(member.fullName || member.username));
 }
 
+/** The box of a Status tick: the state's icon on its colour, or an empty box. */
+export function tickBox(state) {
+  const icon = state ? state.icon || '✓' : '';
+  return el('span', { class: `tick-box ${state ? state.color || 'green' : 'empty'}${/^[◔◑◕●○]$/.test(icon) ? ' big' : ''}`, 'aria-hidden': 'true' }, icon);
+}
+
 /** Toggle button content for a style. */
 function toggleFace(style, on) {
   const s = TOGGLE_STYLES[style] || TOGGLE_STYLES.checkbox;
@@ -53,6 +59,7 @@ function toggleFace(style, on) {
 export function editorFor(field, value, commit, options = {}) {
   const { readOnly = false, compact = false, fit = () => {}, ctx = emptyContext(), showCard = null } = options;
   let cur = value;
+  let menuOpen = false; // Status tick: the list of states is showing
   const wrap = el('div', { class: `editor editor-${field.type}${compact ? ' compact' : ''}` });
   const save = async (next) => {
     if (readOnly) return false;
@@ -89,6 +96,28 @@ export function editorFor(field, value, commit, options = {}) {
           wrap.append(group);
         }
         if (cur && !optionOf(field, cur)) wrap.append(el('small', { class: 'muted' }, ' (option removed)'));
+        break;
+      }
+      case 'tick': {
+        const o = optionOf(field, cur);
+        const pickState = (id) => { menuOpen = false; draw(); fit(); if (id !== cur) save(id); };
+        const button = el('button', { type: 'button', class: `status-tick${menuOpen ? ' open' : ''}`, 'aria-haspopup': 'true', 'aria-expanded': String(menuOpen), 'aria-label': `${field.name}: ${o ? o.label : 'not set'}`,
+          disabled: readOnly, title: readOnly ? (o ? o.label : '') : 'Click to choose the state',
+          onclick: () => { menuOpen = !menuOpen; draw(); fit(); } },
+        tickBox(o), el('span', { class: `tick-text${o ? '' : ' muted'}` }, o ? o.label : (field.placeholder || 'Not set')));
+        wrap.append(button);
+        if (menuOpen && !readOnly) {
+          const menu = el('div', { class: 'tick-menu', role: 'menu', 'aria-label': field.name, onkeydown: (e) => { if (e.key === 'Escape') { menuOpen = false; draw(); fit(); button.focus(); } } });
+          for (const s of field.options || []) {
+            menu.append(el('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(s.id === cur), class: s.id === cur ? 'on' : '', onclick: () => pickState(s.id) },
+              tickBox(s), el('span', {}, s.label)));
+          }
+          if (cur) menu.append(el('button', { type: 'button', role: 'menuitem', class: 'tick-clear', onclick: () => pickState(null) }, tickBox(null), el('span', { class: 'muted' }, 'Clear')));
+          wrap.append(menu);
+          const first = menu.querySelector('button.on') || menu.querySelector('button');
+          if (first) setTimeout(() => first.focus(), 0);
+        }
+        if (cur && !o) wrap.append(el('small', { class: 'muted' }, ' (state removed)'));
         break;
       }
       case 'multi': {
@@ -377,6 +406,7 @@ export function valueView(field, value, { ctx = null } = {}) {
   if (isEmpty(value) && field.type !== 'checkbox') return el('span', { class: 'muted' }, '—');
   switch (field.type) {
     case 'choice': { const o = optionOf(field, value); return o ? el('span', { class: `pill ${o.color}` }, o.label) : el('span', { class: 'muted' }, '—'); }
+    case 'tick': { const o = optionOf(field, value); return o ? el('span', { class: 'status-tick static' }, tickBox(o), el('span', { class: 'tick-text' }, o.label)) : el('span', { class: 'muted' }, '—'); }
     case 'multi': return el('span', { class: 'chips' }, (value || []).map((v) => optionOf(field, v)).filter(Boolean).map((o) => el('span', { class: `pill ${o.color}` }, o.label)));
     case 'checkbox': return el('span', { class: 'toggle static' }, toggleFace(field.style, !!value));
     case 'rating': {

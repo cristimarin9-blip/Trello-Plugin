@@ -5,7 +5,7 @@ import { CH_PROXY_URL } from '../config.js';
 import { getSettings, get, set } from './storage.js';
 import { getToken, api as trelloApi } from './trello-api.js';
 import { el, deadlineColor, truncate, uid } from './util.js';
-import { PROGRESS_STYLES, RATING_STYLES, TOGGLE_STYLES, NUMBER_FORMATS, DATE_FORMATS, DURATION_FORMATS, progressText, ratingText, formatNumberValue, scaleColor, formatDateValue, dateKind, toDate, dayOf, dateColor, formatDuration } from './field-styles.js';
+import { TICK_STATES, PROGRESS_STYLES, RATING_STYLES, TOGGLE_STYLES, NUMBER_FORMATS, DATE_FORMATS, DURATION_FORMATS, progressText, ratingText, formatNumberValue, scaleColor, formatDateValue, dateKind, toDate, dayOf, dateColor, formatDuration } from './field-styles.js';
 
 // --- Types ------------------------------------------------------------------
 // "section" and "header" are layout-only; "checklist", "cardid" and "carddate" are
@@ -18,6 +18,7 @@ export const TYPES = {
   choice: { label: 'Choice', icon: '◉', hint: 'Pick one option: segment buttons or a dropdown' },
   multi: { label: 'Coloured chips', icon: '◆', hint: 'Pick several options, each with a colour' },
   checkbox: { label: 'Toggle', icon: '✓', hint: 'On / off, in 15 styles (checkbox, switch, star, thumbs, lock…)' },
+  tick: { label: 'Status tick', icon: '◕', hint: 'A tick box with several states, each with its own icon and colour: ✓ Done, ◕ Almost complete, ⏳ Waiting, ✗ Not done… Click the box to pick one' },
   rating: { label: 'Rating', icon: '★', hint: '3 to 10 stars, hearts, circles, emoji…' },
   progress: { label: 'Progress bar', icon: '▰', hint: '0–100 %, in 15 bar styles' },
   duration: { label: 'Duration', icon: '⏱', hint: 'Time spent, e.g. 01:30 or 1h 30m' },
@@ -51,6 +52,7 @@ export function newId() {
 }
 
 const opt = (label, color) => ({ id: newId(), label, color });
+const tickStates = (names) => TICK_STATES.filter(([label]) => !names || names.includes(label)).map(([label, icon, color]) => ({ ...opt(label, color), icon }));
 const T = (group, name, desc, make, sample) => ({ group, name, desc, make, sample });
 
 /**
@@ -96,6 +98,10 @@ export const TEMPLATES = [
   ...Object.entries(NUMBER_FORMATS).map(([k, s]) => T('Numbers', s.label, s.desc, () => ({ type: 'number', name: s.label, format: k, decimals: 2, currency: 'GBP' }), s.example)),
   ...Object.entries(DATE_FORMATS).map(([k, s]) => T('Dates', s.label, s.desc, () => ({ type: 'date', name: s.label, format: k, deadline: s.kind !== 'time' && k !== 'yearOnly' && k !== 'monthYearShort' }), 'fixed')),
 
+  T('Status ticks', 'Status Tick', 'A tick box with several states: done, almost complete, waiting, not done… each with its own icon', () => ({ type: 'tick', name: 'Status Tick', options: tickStates() }), 1),
+  T('Status ticks', 'Records received', 'Tick with Received / Partly received / Chased / Waiting / Not needed', () => ({ type: 'tick', name: 'Records received', badge: true, badgeName: true, options: [{ ...opt('Received', 'green'), icon: '✓' }, { ...opt('Partly received', 'lime'), icon: '◑' }, { ...opt('Chased', 'orange'), icon: '✉' }, { ...opt('Waiting', 'yellow'), icon: '⏳' }, { ...opt('Not needed', 'light-gray'), icon: '–' }] }), 1),
+  T('Status ticks', 'Review tick', 'Ready for review / Reviewed / Needs changes / Query', () => ({ type: 'tick', name: 'Review', options: [{ ...opt('Ready for review', 'blue'), icon: '👀' }, { ...opt('Reviewed', 'green'), icon: '✓' }, { ...opt('Needs changes', 'red'), icon: '✗' }, { ...opt('Query', 'purple'), icon: '?' }] }), 1),
+
   T('Practice', 'VAT status', 'VAT / Non-VAT buttons', () => ({ type: 'choice', display: 'buttons', name: 'VAT Status', badge: true, options: [opt('VAT', 'green'), opt('Non-VAT', 'light-gray')] }), 0),
   T('Practice', 'Company number', 'Companies House number', () => ({ type: 'text', name: 'Company Number', placeholder: '01234567', width: 'third' }), '01234567'),
   T('Practice', 'UTR', 'Unique taxpayer reference', () => ({ type: 'text', name: 'UTR', placeholder: '10 digits', width: 'third' }), '1234567890'),
@@ -117,7 +123,7 @@ const SAMPLE_DAY = '1983-10-14';
 /** The gallery preview value of a template, resolved against the field it makes. */
 export function sampleValue(tpl, field) {
   const s = tpl.sample;
-  if (field.type === 'choice') return field.options[s] ? field.options[s].id : null;
+  if (field.type === 'choice' || field.type === 'tick') return field.options[s] ? field.options[s].id : null;
   if (field.type === 'multi') return (s || []).map((i) => field.options[i] && field.options[i].id).filter(Boolean);
   if (field.type === 'date') {
     const kind = (DATE_FORMATS[field.format] || DATE_FORMATS.dateMedium).kind;
@@ -271,6 +277,7 @@ export function formatValue(field, value, { short = false, ctx = null } = {}) {
   if (isEmpty(value) && field.type !== 'checkbox') return '';
   switch (field.type) {
     case 'choice': { const o = optionOf(field, value); return o ? o.label : ''; }
+    case 'tick': { const o = optionOf(field, value); return o ? `${o.icon || '✓'} ${o.label}` : ''; }
     case 'multi': return (Array.isArray(value) ? value : []).map((v) => optionOf(field, v)).filter(Boolean).map((o) => o.label).join(', ');
     case 'checkbox': return value ? 'Yes' : '';
     case 'number': return formatNumberValue(field, value);
@@ -295,7 +302,7 @@ export function sortValue(field, value) {
     case 'number': case 'rating': case 'progress': case 'duration': return Number(value);
     case 'checklist': return value.total ? value.done / value.total : 0;
     case 'date': case 'carddate': { const d = toDate(dateKind(field), value); return d ? d.getTime() : null; }
-    case 'choice': return (field.options || []).findIndex((o) => o.id === value);
+    case 'choice': case 'tick': return (field.options || []).findIndex((o) => o.id === value);
     case 'checkbox': return value ? 1 : 0;
     default: return null;
   }
@@ -316,6 +323,7 @@ export function badgesFor(fields, card, { ctx = null, cardId = null } = {}) {
     }
     switch (f.type) {
       case 'choice': { const o = optionOf(f, value); if (o) out.push({ text: named(o.label), color: o.color }); break; }
+      case 'tick': { const o = optionOf(f, value); if (o) out.push({ text: named(`${o.icon || '✓'} ${o.label}`), color: o.color }); break; }
       case 'multi': {
         const opts = value.map((v) => optionOf(f, v)).filter(Boolean);
         if (f.badgeName && opts.length) out.push({ text: named(opts.map((o) => o.label).join(', ')), color: opts[0].color });

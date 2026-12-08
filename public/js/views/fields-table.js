@@ -6,7 +6,7 @@ import { clear, el, setStatus, truncate } from '../lib/util.js';
 
 const BUILTIN = { __name: 'Name', __list: 'List', __members: 'Members' };
 const LIMITS = [50, 100, 250, 500, 1000];
-const INLINE = ['choice', 'checkbox', 'rating', 'multi', 'progress']; // edited directly in the cell
+const INLINE = ['choice', 'tick', 'checkbox', 'rating', 'multi', 'progress']; // edited directly in the cell
 
 const OPS = {
   text: [['contains', 'contains'], ['is', 'is'], ['empty', 'is empty'], ['notempty', 'is not empty']],
@@ -19,7 +19,7 @@ const OPS = {
   date: [['before', 'before'], ['after', 'after'], ['is', 'on'], ['empty', 'is empty'], ['notempty', 'is not empty']],
   list: [['is', 'is'], ['not', 'is not']]
 };
-const opsFor = (f) => (!f ? OPS.list : f.type === 'choice' ? OPS.choice : f.type === 'multi' ? OPS.multi : f.type === 'checkbox' ? OPS.checkbox
+const opsFor = (f) => (!f ? OPS.list : f.type === 'choice' || f.type === 'tick' ? OPS.choice : f.type === 'multi' ? OPS.multi : f.type === 'checkbox' ? OPS.checkbox
   : f.type === 'member' ? OPS.member : f.type === 'checklist' ? OPS.checklist
   : ['number', 'rating', 'progress', 'duration'].includes(f.type) ? OPS.number : ['date', 'carddate'].includes(f.type) ? OPS.date : OPS.text);
 
@@ -121,7 +121,7 @@ export async function drawTable(root, ctx) {
     const set = (v) => { filter.value = v; st.touched = true; drawRows(); drawViewTabs(); drawToolbar(); };
     if (['empty', 'notempty'].includes(filter.op)) return el('span');
     if (!f) return el('select', { onchange: (e) => set(e.target.value) }, lists.map((l) => el('option', { value: l.id, selected: l.id === filter.value }, l.name)));
-    if (f.type === 'choice' || f.type === 'multi') return el('select', { onchange: (e) => set(e.target.value) }, el('option', { value: '' }, '—'), f.options.map((o) => el('option', { value: o.id, selected: o.id === filter.value }, o.label)));
+    if (f.type === 'choice' || f.type === 'multi' || f.type === 'tick') return el('select', { onchange: (e) => set(e.target.value) }, el('option', { value: '' }, '—'), f.options.map((o) => el('option', { value: o.id, selected: o.id === filter.value }, f.type === 'tick' ? `${o.icon || '✓'} ${o.label}` : o.label)));
     if (f.type === 'checkbox') return el('select', { onchange: (e) => set(e.target.value === 'true') }, el('option', { value: 'true', selected: filter.value === true }, 'on'), el('option', { value: 'false', selected: filter.value === false }, 'off'));
     if (f.type === 'member') return el('select', { onchange: (e) => set(e.target.value) }, el('option', { value: '' }, '—'), (fctx.members || []).map((m) => el('option', { value: m.id, selected: m.id === filter.value }, m.fullName || m.username)));
     const type = ['date', 'carddate'].includes(f.type) ? 'date' : ['number', 'rating', 'progress', 'checklist'].includes(f.type) ? 'number' : 'text';
@@ -167,11 +167,11 @@ export async function drawTable(root, ctx) {
         el('button', { class: 'small', onclick: () => { st.columns = null; st.touched = true; drawPanel(); drawRows(); drawToolbar(); drawViewTabs(); } }, 'All'),
         el('button', { class: 'small', onclick: () => { st.columns = []; st.touched = true; drawPanel(); drawRows(); drawToolbar(); drawViewTabs(); } }, 'None'))), grid);
     } else if (st.panel === 'group') {
-      const groupable = fields.filter((f) => ['choice', 'checkbox', 'member'].includes(f.type));
+      const groupable = fields.filter((f) => ['choice', 'tick', 'checkbox', 'member'].includes(f.type));
       const sel = el('select', { onchange: () => { st.groupBy = sel.value; st.collapsed.clear(); st.touched = true; drawRows(); drawToolbar(); drawViewTabs(); } },
         el('option', { value: '' }, 'No grouping'), el('option', { value: '__list', selected: st.groupBy === '__list' }, 'List'),
         groupable.map((f) => el('option', { value: f.id, selected: st.groupBy === f.id }, f.name)));
-      panel.append(el('div', { class: 'row nowrap prow' }, el('small', { class: 'muted' }, 'Group by'), sel), el('small', { class: 'muted' }, 'Lists, choice fields, toggles and member fields can be grouped (cards with several members go under the first).'));
+      panel.append(el('div', { class: 'row nowrap prow' }, el('small', { class: 'muted' }, 'Group by'), sel), el('small', { class: 'muted' }, 'Lists, choice fields, status ticks, toggles and member fields can be grouped (cards with several members go under the first).'));
     }
   }
 
@@ -191,7 +191,7 @@ export async function drawTable(root, ctx) {
         if (val === '' || val === undefined) return true;
         if (['number', 'rating', 'progress', 'duration'].includes(f.type)) return !empty && Number(v) === Number(val);
         if (f.type === 'date' || f.type === 'carddate') return !empty && day(v, f) === val;
-        if (f.type === 'choice') return v === val;
+        if (f.type === 'choice' || f.type === 'tick') return v === val;
         return formatValue(f, v, { ctx: fctx }).toLowerCase() === String(val).toLowerCase();
       case 'not': return val === '' ? true : v !== val;
       case 'contains':
@@ -254,7 +254,7 @@ export async function drawTable(root, ctx) {
       return [...(fctx.members || []).map((m) => ({ key: m.id, label: m.fullName || m.username, rows: list.filter((r) => Array.isArray(r.values[f.id]) && r.values[f.id][0] === m.id) })),
         { key: '__none', label: `No ${f.name}`, rows: list.filter((r) => isEmpty(r.values[f.id])) }].filter((g) => g.rows.length);
     }
-    return [...f.options.map((o) => ({ key: o.id, label: o.label, color: o.color, rows: list.filter((r) => r.values[f.id] === o.id) })),
+    return [...f.options.map((o) => ({ key: o.id, label: f.type === 'tick' ? `${o.icon || '✓'} ${o.label}` : o.label, color: o.color, rows: list.filter((r) => r.values[f.id] === o.id) })),
       { key: '__none', label: `No ${f.name}`, rows: list.filter((r) => !optionOf(f, r.values[f.id])) }].filter((g) => g.rows.length);
   }
 

@@ -94,6 +94,7 @@ const RENDER = {
         let shown;
         if (isEmpty(v) && f.type !== 'checkbox') shown = el('span', { class: 'p-muted' }, '—');
         else if (f.type === 'choice') { const o = optionOf(f, v); shown = el('span', {}, dot(o && o.color), o ? o.label : ''); }
+        else if (f.type === 'tick') { const o = optionOf(f, v); shown = el('span', {}, el('span', { class: `p-tick ${o ? o.color : ''}` }, o ? o.icon || '✓' : ''), o ? ` ${o.label}` : ''); }
         else if (f.type === 'checkbox') shown = v ? '☑ Yes' : '☐ No';
         else shown = formatValue(f, v, { short: ['rating', 'progress', 'checklist'].includes(f.type), ctx: data.fieldCtx || undefined });
         rows.push([f.name, shown]);

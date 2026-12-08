@@ -98,6 +98,28 @@ assert.equal(formatValue({ type: 'multi', options: [{ id: 'a', label: 'A' }, { i
 assert.equal(formatValue({ type: 'rating', max: 5 }, 3, { short: true }), '★★★☆☆');
 assert.deepEqual(badgesFor([{ id: 'r', name: 'Docs', type: 'text', badge: true, required: true, shown: true }], { values: {}, visible: null }), [{ text: 'Docs: missing', color: 'red' }]);
 assert.deepEqual(badgesFor([{ id: 'c', name: 'VAT', type: 'choice', badge: true, badgeName: true, shown: true, options: [{ id: 'y', label: 'Yes', color: 'green' }] }], { values: { c: 'y' } }), [{ text: 'VAT: Yes', color: 'green' }]);
+// Status tick: several states, each with an icon and colour; stored as the state's id.
+{
+  const W = await import('../worker/src/fields.js');
+  const FL = await import('../public/js/lib/fields.js');
+  const tick = { id: 't', name: 'Bank statements', type: 'tick', badge: true, shown: true, options: [
+    { id: 'd', label: 'Done', color: 'green', icon: '✓' }, { id: 'w', label: 'Waiting', color: 'orange', icon: '⏳' }, { id: 'x', label: 'Not done', color: 'red', icon: '✗' }] };
+  assert.equal(FL.formatValue(tick, 'w'), '⏳ Waiting');
+  assert.equal(FL.sortValue(tick, 'x'), 2);
+  assert.deepEqual(FL.badgesFor([tick], { values: { t: 'w' } }), [{ text: '⏳ Waiting', color: 'orange' }]);
+  assert.deepEqual(FL.badgesFor([{ ...tick, badgeName: true }], { values: { t: 'd' } }), [{ text: 'Bank statements: ✓ Done', color: 'green' }]);
+  assert.deepEqual(FL.badgesFor([tick], { values: {} }), [], 'no badge until a state is picked');
+  const [saved] = W.sanitizeFields([{ ...tick, options: [...tick.options, { id: 'q', label: 'Query', color: 'purple', icon: 'way too long an icon' }, { id: 'n', label: 'No icon', color: 'nope' }] }]);
+  assert.deepEqual(saved.options.map((o) => o.icon), ['✓', '⏳', '✗', '✓', '✓'], 'icons kept; bad or missing icons become ✓');
+  assert.equal(saved.options[4].color, 'light-gray');
+  assert.equal(W.sanitizeValue(saved, 'w'), 'w');
+  assert.equal(W.sanitizeValue(saved, null), null);
+  assert.throws(() => W.sanitizeValue(saved, true), /no state/);
+  assert.throws(() => W.sanitizeFields([{ ...tick, options: [] }]), /at least one option/);
+  const gallery = FL.TEMPLATES.find((tpl) => tpl.name === 'Status Tick');
+  assert.deepEqual(FL.fromTemplate(gallery).options.map((o) => `${o.icon} ${o.label}`),
+    ['✓ Done', '◕ Almost complete', '◑ In progress', '⏳ Waiting', '? Query', '✗ Not done', '– Not needed']);
+}
 // Every field type from the gallery: the worker accepts the definition and a sample value,
 // and Keel can format, sort and badge it.
 {
@@ -115,7 +137,7 @@ assert.deepEqual(badgesFor([{ id: 'c', name: 'VAT', type: 'choice', badge: true,
 
   const groups = {};
   for (const tpl of FL.TEMPLATES) groups[tpl.group] = (groups[tpl.group] || 0) + 1;
-  assert.deepEqual(groups, { Basic: 10, Examples: 16, Advanced: 3, 'Progress Bars': 13, Ratings: 19, Toggles: 14, Numbers: 8, Dates: 29, Practice: 8 }, 'gallery matches the Amazing Fields catalogue');
+  assert.deepEqual(groups, { Basic: 10, Examples: 16, Advanced: 3, 'Progress Bars': 13, Ratings: 19, Toggles: 14, Numbers: 8, Dates: 29, Practice: 8, 'Status ticks': 3 }, 'gallery matches the Amazing Fields catalogue, plus Keel\'s status ticks');
 
   const made = FL.TEMPLATES.map((tpl) => ({ tpl, field: FL.fromTemplate(tpl) }));
   const clean = W.sanitizeFields(made.map((m) => m.field));

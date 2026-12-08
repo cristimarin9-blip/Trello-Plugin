@@ -1,8 +1,8 @@
 // "Add / edit fields": field list (drag to reorder), a gallery of field types,
 // the editor for the selected field, and a live preview on one of the board's cards.
 import { api, TYPES, TEMPLATES, COLORS, WIDTHS, newId, isLayout, isComputed, fromTemplate, sampleValue, markBoardChanged, valuesWithComputed, emptyContext } from '../lib/fields.js';
-import { PROGRESS_STYLES, RATING_STYLES, TOGGLE_STYLES, NUMBER_FORMATS, DATE_FORMATS, DURATION_FORMATS, numberFormatOf, currencies } from '../lib/field-styles.js';
-import { renderForm, editorFor, typeIcon } from '../lib/field-ui.js';
+import { PROGRESS_STYLES, RATING_STYLES, TOGGLE_STYLES, NUMBER_FORMATS, DATE_FORMATS, DURATION_FORMATS, TICK_ICONS, numberFormatOf, currencies } from '../lib/field-styles.js';
+import { renderForm, editorFor, typeIcon, tickBox } from '../lib/field-ui.js';
 import { clear, el, setStatus } from '../lib/util.js';
 
 // Types a field can switch between without losing the meaning of its values.
@@ -301,18 +301,24 @@ export function drawManage(root, ctx) {
     if (general.length) main.append(section('General', ...general));
 
     // Options
-    if (f.type === 'choice' || f.type === 'multi') {
+    if (f.type === 'choice' || f.type === 'multi' || f.type === 'tick') {
+      const tick = f.type === 'tick';
       const list = el('div', { class: 'opt-list' });
       f.options.forEach((o, k) => {
-        const label = el('input', { type: 'text', maxlength: '40', value: o.label, placeholder: `Option ${k + 1}`, 'aria-label': 'Option label', oninput: () => { o.label = label.value; touch(); } });
-        const color = el('select', { 'aria-label': 'Colour', onchange: () => { o.color = color.value; sw.className = `pill swatch ${o.color}`; touch(); } }, COLORS.map((c) => el('option', { value: c, selected: c === o.color }, c)));
-        const sw = el('span', { class: `pill swatch ${o.color}`, 'aria-hidden': 'true' });
-        list.append(el('div', { class: 'row nowrap opt-row' }, sw, el('div', { class: 'grow' }, label), el('div', {}, color),
+        const label = el('input', { type: 'text', maxlength: '40', value: o.label, placeholder: tick ? `State ${k + 1}` : `Option ${k + 1}`, 'aria-label': tick ? 'State label' : 'Option label', oninput: () => { o.label = label.value; touch(); } });
+        const swatch = () => (tick ? tickBox(o) : el('span', { class: `pill swatch ${o.color}`, 'aria-hidden': 'true' }));
+        let sw = swatch();
+        const redraw = () => { const next = swatch(); sw.replaceWith(next); sw = next; };
+        const color = el('select', { 'aria-label': 'Colour', onchange: () => { o.color = color.value; redraw(); touch(); } }, COLORS.map((c) => el('option', { value: c, selected: c === o.color }, c)));
+        const icons = TICK_ICONS.includes(o.icon) ? TICK_ICONS : [o.icon || '✓', ...TICK_ICONS];
+        const icon = tick ? el('select', { class: 'tick-icon-select', 'aria-label': 'Icon', onchange: () => { o.icon = icon.value; redraw(); touch(); } }, icons.map((c) => el('option', { value: c, selected: c === (o.icon || '✓') }, c))) : null;
+        list.append(el('div', { class: 'row nowrap opt-row' }, sw, el('div', { class: 'grow' }, label), icon ? el('div', {}, icon) : null, el('div', {}, color),
           el('button', { class: 'icon', 'aria-label': 'Move option up', disabled: k === 0, onclick: () => { [f.options[k - 1], f.options[k]] = [f.options[k], f.options[k - 1]]; touch({ full: true }); } }, '↑'),
           el('button', { class: 'icon', 'aria-label': 'Remove option', disabled: f.options.length < 2, onclick: () => { f.options.splice(k, 1); touch({ full: true }); } }, '×')));
       });
-      list.append(el('button', { class: 'small', onclick: () => { f.options.push({ id: newId(), label: '', color: COLORS[f.options.length % COLORS.length] }); touch({ full: true }); const inputs = main.querySelectorAll('.opt-row input'); if (inputs.length) inputs[inputs.length - 1].focus(); } }, '+ Add option'));
-      main.append(section('Options', list));
+      list.append(el('button', { class: 'small', onclick: () => { f.options.push({ id: newId(), label: '', color: COLORS[f.options.length % COLORS.length], ...(tick ? { icon: TICK_ICONS[f.options.length % TICK_ICONS.length] } : {}) }); touch({ full: true }); const inputs = main.querySelectorAll('.opt-row input'); if (inputs.length) inputs[inputs.length - 1].focus(); } }, tick ? '+ Add state' : '+ Add option'));
+      if (tick) list.prepend(el('p', { class: 'muted fm-hint' }, 'Each state has its own icon and colour. Click the tick on a card to choose one; the box is empty until a state is picked.'));
+      main.append(section(tick ? 'States' : 'Options', list));
     }
 
     if (!isLayout(f)) {

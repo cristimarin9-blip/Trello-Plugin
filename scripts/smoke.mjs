@@ -774,6 +774,26 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
           if (f.display === 'dropdown') await cell.locator('select').selectOption(f.options[1].id);
           else await cell.locator('.segmented button').nth(1).click();
           expect = f.options[1].id; break;
+        case 'tick': {
+          // Click the box, the states appear with their icons; pick one and the menu closes.
+          await cell.locator('button.status-tick').click();
+          const items = cell.locator('.tick-menu button[role=menuitemradio]');
+          if ((await items.count()) !== f.options.length) failures.push(`${label}: menu shows ${await items.count()} states, expected ${f.options.length}`);
+          const icons = await cell.locator('.tick-menu button[role=menuitemradio] .tick-box').allTextContents();
+          if (icons.join('') !== f.options.map((o) => o.icon).join('')) failures.push(`${label}: menu icons ${icons.join(' ')}`);
+          await items.nth(3).click();
+          await settle();
+          if (await cell.locator('.tick-menu').count()) failures.push(`${label}: menu still open after picking`);
+          const face = await cell.locator('button.status-tick .tick-box').textContent();
+          if (face !== f.options[3].icon) failures.push(`${label}: box shows "${face}", expected ${f.options[3].icon}`);
+          if (process.env.SHOTS && name === 'Status Tick') {
+            await cell.locator('button.status-tick').click();
+            await cell.screenshot({ path: `${process.env.SHOTS}/tick-menu.png` });
+            await page.keyboard.press('Escape');
+            if (await cell.locator('.tick-menu').count()) failures.push(`${label}: Escape did not close the menu`);
+          }
+          expect = f.options[3].id; break;
+        }
         case 'multi': await cell.locator('button.chip').nth(0).click(); await settle(); await cell.locator('button.chip').nth(1).click(); expect = [f.options[0].id, f.options[1].id]; break;
         case 'text': await cell.locator('input').fill('Hello'); await cell.locator('input').dispatchEvent('change'); expect = 'Hello'; break;
         case 'url': await cell.locator('input').fill('https://example.com/a'); await cell.locator('input').dispatchEvent('change'); expect = 'https://example.com/a'; break;

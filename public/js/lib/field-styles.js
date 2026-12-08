@@ -90,6 +90,19 @@ export const TOGGLE_STYLES = {
   like: { label: 'Like (thumbs up)', desc: 'Thumbs-up approval toggle', on: '👍', off: '👍', box: null, fadeOff: true }
 };
 
+// --- Status tick ------------------------------------------------------------------
+// Icons offered for each state of a "Status tick" field, and the states a new one starts with.
+export const TICK_ICONS = ['✓', '✔', '◕', '◑', '◔', '⏳', '⌛', '⏸', '✗', '✕', '?', '!', '⚠', '–', '○', '●', '↻', '➜', '✉', '☎', '📎', '👀', '🔍', '💬', '📥', '📤', '⛔', '★', '⚑', '🔒'];
+export const TICK_STATES = [
+  ['Done', '✓', 'green'],
+  ['Almost complete', '◕', 'lime'],
+  ['In progress', '◑', 'yellow'],
+  ['Waiting', '⏳', 'orange'],
+  ['Query', '?', 'purple'],
+  ['Not done', '✗', 'red'],
+  ['Not needed', '–', 'light-gray']
+];
+
 // --- Numbers ----------------------------------------------------------------------
 export const NUMBER_FORMATS = {
   standard: { label: 'Standard', desc: 'Grouped digits with decimal separator', example: 1234.57 },

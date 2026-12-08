@@ -316,3 +316,24 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .diff-skip { padding: 0 8px; color: var(--muted); font-style: italic; font-size: 11.5px; }
 .desc-full { margin-top: 6px; padding: 6px 10px; border-left: 3px solid #c377e0; background: #fafbfc; }
 .log .desc-detail li { border-bottom: 0; padding: 1px 0; } .log .desc-detail ul { list-style: disc; }
+
+/* Status tick: a box showing the state's icon on its colour; click to pick a state. */
+.status-tick { display: inline-flex; align-items: center; gap: 7px; background: none; padding: 2px; border: 0; max-width: 100%; }
+.status-tick.static { padding: 0; }
+.status-tick:disabled { opacity: 1; cursor: default; }
+.tick-text { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tick-box { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border-radius: 5px; border: 2px solid transparent;
+  font-size: 14px; font-weight: 700; line-height: 1; color: #fff; background: var(--gray); overflow: hidden; }
+.tick-box.big { font-size: 19px; }
+.tick-box.empty { background: transparent; border-color: #8590a2; }
+.status-tick:not(:disabled):hover .tick-box.empty, .status-tick.open .tick-box.empty { border-color: var(--blue); }
+.tick-box.green { background: #1f845a; } .tick-box.lime { background: var(--lime); color: #172b4d; } .tick-box.yellow { background: var(--yellow); color: #172b4d; }
+.tick-box.orange { background: var(--orange); } .tick-box.red { background: var(--red); } .tick-box.purple { background: var(--purple); }
+.tick-box.blue { background: var(--blue); } .tick-box.sky { background: var(--sky); } .tick-box.pink { background: var(--pink); }
+.tick-box.light-gray { background: var(--bg-soft); border-color: var(--gray); color: var(--muted); }
+.tick-menu { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: #fff;
+  box-shadow: 0 4px 12px rgba(9, 30, 66, .15); width: max-content; min-width: 170px; max-width: 100%; }
+.tick-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; background: none; border: 0; border-radius: 4px; text-align: left; font-size: 13px; }
+.tick-menu button:hover, .tick-menu button:focus-visible { background: var(--bg-soft); }
+.tick-menu button.on { background: #e9f2ff; font-weight: 600; }
+.tick-icon-select { width: 4.2em; font-size: 15px; }

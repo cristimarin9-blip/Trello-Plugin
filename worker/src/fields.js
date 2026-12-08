@@ -3,7 +3,7 @@
 
 // Value types, plus two layout types that hold no value: "section" (starts a tab that
 // groups the fields after it) and "header" (a heading between fields).
-export const FIELD_TYPES = ['text', 'notes', 'number', 'date', 'choice', 'multi', 'checkbox', 'rating', 'progress', 'url', 'email', 'phone',
+export const FIELD_TYPES = ['text', 'notes', 'number', 'date', 'choice', 'multi', 'tick', 'checkbox', 'rating', 'progress', 'url', 'email', 'phone',
   'duration', 'member', 'cardref', 'checklist', 'cardid', 'carddate', 'section', 'header'];
 export const LAYOUT_TYPES = ['section', 'header'];
 // Worked out from the card itself (checklists, card number, dates), so they hold no stored value.
@@ -88,7 +88,7 @@ function pick(value, allowed, fallback) {
   return allowed.includes(value) ? value : fallback;
 }
 
-function sanitizeOptions(f, name) {
+function sanitizeOptions(f, name, withIcon = false) {
   const options = Array.isArray(f.options) ? f.options : [];
   if (!options.length) throw new ValidationError(`"${name}" needs at least one option`);
   if (options.length > LIMITS.options) throw new ValidationError(`"${name}" can have at most ${LIMITS.options} options`);
@@ -99,7 +99,9 @@ function sanitizeOptions(f, name) {
     ids.add(oid);
     const label = cleanText(o.label, LIMITS.option);
     if (!label) throw new ValidationError(`Option ${j + 1} of "${name}" needs a label`);
-    return { id: oid, label, color: pick(o.color, BADGE_COLORS, 'light-gray') };
+    const option = { id: oid, label, color: pick(o.color, BADGE_COLORS, 'light-gray') };
+    if (withIcon) option.icon = symbol(o.icon, '✓');
+    return option;
   });
 }
 
@@ -139,6 +141,7 @@ export function sanitizeFields(input) {
       field.display = pick(f.display, ['buttons', 'dropdown'], 'buttons');
     }
     if (type === 'multi') field.options = sanitizeOptions(f, name);
+    if (type === 'tick') field.options = sanitizeOptions(f, name, true);
     if (type === 'number') {
       field.format = pick(f.format, NUMBER_FORMAT_IDS, 'standard');
       field.decimals = intIn(f.decimals, 0, 6, 2);
@@ -230,8 +233,9 @@ export function sanitizeValue(field, value) {
       if (list.length > 50) throw new ValidationError(`"${field.name}" has too many entries`);
       return list.length ? list : null;
     }
-    case 'choice': {
-      if (!field.options.some((o) => o.id === value)) throw new ValidationError(`"${field.name}" has no option ${value}`);
+    case 'choice':
+    case 'tick': {
+      if (!field.options.some((o) => o.id === value)) throw new ValidationError(`"${field.name}" has no ${field.type === 'tick' ? 'state' : 'option'} ${value}`);
       return value;
     }
     case 'multi': {
