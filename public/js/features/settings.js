@@ -8,14 +8,6 @@ export function showSettings(t) {
   return t.popup({ title: 'Clerkly settings', url: viewUrl('settings.html'), height: 420 });
 }
 
-/**
- * The same settings in a modal, opened from Clerkly itself (card back → ⚙ Settings). A second
- * way in, for Trello apps where the Power-Up menu's settings popup does not open.
- */
-export function showSettingsModal(t) {
-  return t.modal({ title: 'Clerkly settings', url: viewUrl('settings.html'), fullscreen: false, height: 560 });
-}
-
 export async function authorizationStatus(t) {
   return { authorized: await isAuthorized(t) };
 }

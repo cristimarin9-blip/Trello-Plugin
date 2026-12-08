@@ -3,7 +3,7 @@
 // Three layers decide whether a feature is active on a card:
 //   1. built-in default      (FEATURES[].default)
 //   2. board defaults        (board/shared settings.defaults) — "on by default for cards"
-//   3. per-card override     (card/shared features) — set from the card's Features tab or Bulk actions
+//   3. per-card override     (card/shared features) — set from the card's ⚙ Settings tab or Bulk actions
 // A card without its own override follows the board defaults, so changing the
 // defaults later also changes every card that was never customised.
 import { KEYS } from '../config.js';

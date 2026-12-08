@@ -1,18 +1,21 @@
-// Card-back tab: switch Power-Up features on or off for this card.
+// Card-back tab ⚙ Settings: this card's feature switches, then the settings form (your view and
+// the board's settings), so everything is in one place.
 import { FEATURES, cardFeatures, setCardFeatures } from '../lib/features.js';
+import { renderSettingsForm } from '../lib/settings-form.js';
 import { el, setStatus } from '../lib/util.js';
 
 export default {
   id: 'features',
-  label: '⚙ Features',
+  label: '⚙ Settings',
   always: true,
   async render(t, root, ctx) {
     const { enabled, custom, defaults } = await cardFeatures(t);
     const state = { ...enabled };
 
+    root.append(el('h3', { class: 'settings-group' }, 'This card'));
     root.append(el('p', { class: 'muted' }, custom
       ? 'This card has its own feature settings.'
-      : 'This card follows the board defaults (Power-Up settings → Default features for cards).'));
+      : 'This card follows the board defaults (Whole board → Default features for cards, below).'));
 
     const list = el('div');
     for (const f of FEATURES) {
@@ -33,5 +36,6 @@ export default {
       el('button', { class: 'small', onclick: async () => { Object.keys(state).forEach((k) => { state[k] = false; }); await setCardFeatures(t, 'card', state); ctx.refresh(); } }, 'All off'),
       custom ? el('button', { class: 'small', onclick: async () => { await setCardFeatures(t, 'card', null); setStatus('Following board defaults again', 'success'); ctx.refresh(); } }, 'Reset to board defaults') : null));
     root.append(el('p', { class: 'muted hint' }, el('small', {}, 'Turning a feature off hides its badges, buttons and tab on this card; its data is kept and comes back when you turn it on again. Use the "Bulk actions" board button to change many cards at once.')));
+    await renderSettingsForm(t, root, { fit: ctx.fit });
   }
 };

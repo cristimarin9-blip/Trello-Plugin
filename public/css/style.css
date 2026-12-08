@@ -93,7 +93,7 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .segmented { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: #fff; }
 .segmented button { border-radius: 0; background: #fff; border-right: 1px solid var(--line); padding: 5px 14px; font-size: 13px; }
 .segmented button:last-child { border-right: 0; }
-.segmented button:hover:not(:disabled) { background: var(--panel); }
+.segmented button:not(.on):hover:not(:disabled) { background: var(--panel); }
 .segmented button.on { background: var(--gray); color: #fff; font-weight: 600; }
 .segmented button.on.green { background: #4b9d3d; } .segmented button.on.yellow { background: var(--yellow); color: #172b4d; }
 .segmented button.on.orange { background: var(--orange); color: #172b4d; } .segmented button.on.red { background: var(--red); }
@@ -400,3 +400,7 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .view-day { margin: 8px 0 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--muted); }
 .view-row { display: flex; gap: 10px; padding: 2px 0; border-bottom: 1px solid var(--border); }
 .view-time { flex: none; width: 5.6em; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ⚙ Settings tab and settings popup: the three groups (This card, Your view, Whole board). */
+.settings-group { margin: 18px 0 6px; padding-top: 10px; border-top: 2px solid var(--border); font-size: 13px; color: var(--text, #172b4d); }
+.settings-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }

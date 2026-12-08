@@ -1271,10 +1271,18 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   const h2 = (await hint.boundingBox()).height;
   if (!(h1 < 30 && h2 > h1 * 1.5)) errors.push(`short hint: ${h1}px, opened ${h2}px`);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hints-short.png`, fullPage: true });
-  // ⚙ Settings on the card back opens the settings in a modal.
-  await page.locator('.tab-tool', { hasText: '⚙ Settings' }).click();
-  const modal = await page.evaluate(() => window.__lastModal);
-  if (!modal || !modal.url.endsWith('/views/settings.html')) errors.push(`settings modal: ${JSON.stringify(modal)}`);
+  // One ⚙ Settings tab: this card's features, your view and the board's settings together.
+  await page.locator('.tabs button.tab', { hasText: '⚙ Settings' }).click();
+  await page.locator('#tab-body button', { hasText: 'Save settings' }).waitFor();
+  const groups = await page.locator('#tab-body .settings-group').allTextContents();
+  if (groups.join(' | ') !== 'This card | Your view | Whole board') errors.push(`settings groups: ${groups.join(' | ')}`);
+  for (const want of ['Default features for cards', 'Card-front deadlines', 'Trello access']) if (!(await page.locator('#tab-body h3', { hasText: want }).count())) errors.push(`settings tab is missing ${want}`);
+  if (await page.locator('.tab-tool', { hasText: 'Settings' }).count()) errors.push('the separate Settings button should be gone');
+  if (await page.locator('.tabs button.tab', { hasText: 'Features' }).count()) errors.push('the Features tab should be merged into Settings');
+  await page.locator('#tab-body [aria-label="Instruction text"] button', { hasText: 'Full' }).click();
+  await page.waitForTimeout(200);
+  if (await page.evaluate(() => document.documentElement.dataset.hints) !== 'full') errors.push('Your view did not work from the card');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/settings-tab.png`, fullPage: true });
   await page.evaluate(() => { localStorage.removeItem('keel:hints'); return window.__makeT().set('member', 'private', 'keelHints', 'full'); });
   errors.forEach((x) => problems.push(`hints: ${x}`));
   console.log(`${errors.length ? '✗' : '✓'} instruction text setting`);
