@@ -338,7 +338,7 @@ for (const [label, age, expectCall] of [['stale', 3 * 86400000, true], ['just ch
 }
 
 // --- Fields: set up, fill in, visible fields, badges, table, views, CSV ----------
-const store = { boards: {}, cards: {}, views: [], logs: {}, ticks: {} };
+const store = { boards: {}, cards: {}, views: [], logs: {}, ticks: {}, cardTickDefs: {} };
 await context.route('https://trello-companies-house-proxy.kabooom.workers.dev/fields/**', async (route) => {
   const req = route.request();
   const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, PATCH, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Accept, Content-Type, Authorization' };
@@ -353,7 +353,8 @@ await context.route('https://trello-companies-house-proxy.kabooom.workers.dev/fi
   if (sub === 'ticks') {
     const mine = (store.ticks[id] = store.ticks[id] || {});
     if (req.method() === 'PATCH') for (const [k, v] of Object.entries(body.states)) { if (v === null) delete mine[k]; else mine[k] = v; }
-    return reply(200, { states: mine, defs: store.tickDefs || null });
+    if (req.method() === 'PUT') store.cardTickDefs[id] = body.cardDefs && body.cardDefs.length ? body.cardDefs : null;
+    return reply(200, { states: mine, defs: store.tickDefs || null, cardDefs: store.cardTickDefs[id] || null });
   }
   if (sub === 'log') {
     const list = (store.logs[id] = store.logs[id] || []);
@@ -991,7 +992,7 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   await ed.locator('.opt-row input[type=text]').last().fill('Sent to client');
   await ed.locator('.opt-row select.tick-icon-select').last().selectOption('📤');
   await ed.locator('.opt-row input[type=checkbox]').last().check();
-  await ed.locator('button', { hasText: 'Save states' }).click();
+  await ed.locator('button', { hasText: 'Save board states' }).click();
   await page.waitForTimeout(400);
   const defs = store.tickDefs || [];
   const summary = defs.map((d) => `${d.icon} ${d.label}${d.complete ? '*' : ''}`).join(' | ');
@@ -1012,6 +1013,39 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   await page.locator('button', { hasText: '✎ Edit tick states' }).click();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/checklist-state-editor.png`, fullPage: true });
   await page.locator('.state-editor button', { hasText: 'Cancel' }).click();
+  // States for this card only: added after the board's, offered only here.
+  {
+    await page.locator('button', { hasText: '+ States for this card only' }).click();
+    const ced = page.locator('.state-editor');
+    if (!/This card only/.test(await ced.locator('.state-scope button.on').textContent())) errors.push('card editor should open on "This card only"');
+    if (!(await ced.locator('.check-none').count())) errors.push('no "No states of its own yet"');
+    await ced.locator('button', { hasText: '+ Add a state for this card' }).click();
+    await ced.locator('.opt-row input[type=text]').last().fill('Signed by client');
+    await ced.locator('.opt-row select.tick-icon-select').last().selectOption('📤');
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/checklist-card-states.png`, fullPage: true });
+    await ced.locator('button', { hasText: 'Save card states' }).click();
+    await page.waitForTimeout(400);
+    const own = store.cardTickDefs.c1 || [];
+    if (own.length !== 1 || own[0].label !== 'Signed by client' || own[0].card) errors.push(`card states saved: ${JSON.stringify(own)}`);
+    if (store.tickDefs !== null) errors.push('saving card states changed the board states');
+    await row('Gallagher').locator('.check-caret').click();
+    const offered2 = await page.locator('.check-menu button[role=menuitemradio]').allTextContents();
+    if (offered2.at(-1) !== '📤Signed by client' || offered2.length !== 8) errors.push(`menu with a card state: ${offered2.join('|')}`);
+    if ((await page.locator('.check-menu .menu-sep').textContent()) !== 'This card only') errors.push('no "This card only" divider');
+    await page.locator('.check-menu button', { hasText: 'Signed by client' }).click();
+    await page.waitForTimeout(300);
+    if (store.ticks.c1[I(3)] !== own[0].id) errors.push(`card state not used: ${JSON.stringify(store.ticks.c1)}`);
+    if (!(await page.locator('button', { hasText: "✎ This card's states (1)" }).count())) errors.push('no "This card\'s states (1)" button');
+    // The board tab of the same editor still edits the board.
+    await page.locator('button', { hasText: "✎ This card's states (1)" }).click();
+    await page.locator('.state-editor .state-scope button', { hasText: 'Whole board' }).click();
+    if ((await page.locator('.state-editor .opt-row').count()) !== 7) errors.push('board tab should list the 7 board states');
+    await page.locator('.state-editor .state-scope button', { hasText: 'This card only' }).click();
+    await page.locator('.state-editor button', { hasText: 'Remove all card states' }).click();
+    await page.waitForTimeout(300);
+    if (store.cardTickDefs.c1 !== null) errors.push('card states not removed');
+    if (!(await page.locator('button', { hasText: '+ States for this card only' }).count())) errors.push('button should go back to "+ States for this card only"');
+  }
   // Drag Kassim (with its sub-point) above Cunnington with the mouse.
   {
     const order = async () => (await page.locator('.check-item .name').allTextContents()).join(' / ');
@@ -1055,7 +1089,7 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
     await page.locator('.check-search').fill('');
     await page.locator('select[aria-label=Show]').selectOption('done');
     const doneRows = await page.locator('.check-item').count();
-    if (doneRows !== await page.locator('.check-item.done').count() || !(await row('Gallagher').count())) errors.push(`show done: ${await names()}`);
+    if (!doneRows || doneRows !== await page.locator('.check-item.done').count() || !(await row('Tomkins').count()) || await row('Cunnington').count()) errors.push(`show done: ${await names()}`);
     await page.locator('.check-toolbar button', { hasText: 'Clear' }).click();
     if ((await page.locator('.check-item').count()) !== 5) errors.push('Clear should show every item');
     if (process.env.SHOTS) { await page.setViewportSize({ width: 620, height: 600 }); await page.locator('.check-search').fill('payslip'); await page.screenshot({ path: `${process.env.SHOTS}/checklist-filter.png`, clip: { x: 0, y: 0, width: 620, height: 220 } }); await page.locator('.check-search').fill(''); }

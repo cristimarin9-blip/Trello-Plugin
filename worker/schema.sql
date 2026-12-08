@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS check_states (
   card_id    TEXT PRIMARY KEY,
   board_id   TEXT NOT NULL,
   states     TEXT NOT NULL DEFAULT '{}',
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  -- The card's own extra tick states, after the board's: JSON [{ id, label, icon, color, complete }].
+  defs       TEXT
 );
 -- The board's own checklist tick states (Checklist tab → Edit tick states). No row = the
 -- default states. JSON [{ id, label, icon, color, complete }]; "done" is always there.

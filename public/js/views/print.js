@@ -11,7 +11,7 @@ import { PRIORITIES } from '../features/priority.js';
 import { SECTIONS, PAGE, HANDOVER_MAX, defaultLayout, sanitizeLayout, compactLayout } from '../lib/print-layout.js';
 import { byId, clear, el, formatDate, formatDateTime, setStatus } from '../lib/util.js';
 import { paginate } from '../lib/paginate.js';
-import { CHECK_STATES, itemState, depthOf, numberItems } from '../tabs/checklist.js';
+import { CHECK_STATES, mergeStateDefs, itemState, depthOf, numberItems } from '../tabs/checklist.js';
 
 const t = initIframe();
 const app = byId('app');
@@ -153,7 +153,7 @@ const RENDER = {
     // Same as the Checklist tab: numbered 1, 1.1…, each box showing its tick state.
     const saved = data.checkStates || {};
     const states = saved.states || {};
-    const defs = saved.defs && saved.defs.length ? saved.defs : CHECK_STATES;
+    const defs = mergeStateDefs(saved.defs, saved.cardDefs);
     return el('div', {}, lists.map((l) => {
       const items = [...(l.checkItems || [])].sort((a, b) => a.pos - b.pos).map((i) => ({ ...i, ...depthOf(i.name) }));
       const numbers = numberItems(items);

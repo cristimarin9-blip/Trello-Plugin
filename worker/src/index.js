@@ -213,7 +213,8 @@ async function loadCard(env, cardId) {
  * POST  /fields/card/:cardId/log        <- { kind, data }  records a Keel change (e.g. a client stage move);
  *                                          the person is taken from the Trello token, not from the request
  * PATCH /fields/card/:cardId            <- { values?: { fieldId: value|null }, visible?: [fieldId]|null }
- * GET   /fields/card/:cardId/ticks      -> { states: { checkItemId: state }, defs }  checklist tick states
+ * GET   /fields/card/:cardId/ticks      -> { states: { checkItemId: state }, defs, cardDefs }  checklist tick states
+ * PUT   /fields/card/:cardId/ticks      <- { cardDefs: [{ id, label, icon, color, complete }] | null }  the card's own extra states
  *                                          (defs: the board's own states, or null for the defaults)
  * GET   /fields/board/:boardId/ticks    -> { defs }
  * PUT   /fields/board/:boardId/ticks    <- { defs: [{ id, label, icon, color, complete }] | null }  (null = defaults)
@@ -264,13 +265,26 @@ async function handleFields(request, url, env) {
   }
   if (sub === 'ticks') {
     const load = async () => {
-      const [row, defs] = await Promise.all([env.DB.prepare('SELECT states FROM check_states WHERE card_id = ?1').bind(id).first(), loadDefs()]);
-      return { states: row ? parseJson(row.states, {}) : {}, defs };
+      const [row, defs] = await Promise.all([env.DB.prepare('SELECT states, defs FROM check_states WHERE card_id = ?1').bind(id).first(), loadDefs()]);
+      return { states: row ? parseJson(row.states, {}) : {}, defs, cardDefs: row && row.defs ? parseJson(row.defs, null) : null };
     };
     if (method === 'GET') return load();
+    const boardIds = async () => { const defs = await loadDefs(); return defs ? defs.map((d) => d.id) : ['done', ...CHECK_STATES]; };
+    if (method === 'PUT') {
+      // The card's own extra states. Ids must not clash with the board's.
+      const body = await readJson(request, 20000);
+      if (!body || typeof body !== 'object' || !('cardDefs' in body)) throw new ValidationError('cardDefs is required');
+      const own = body.cardDefs === null ? [] : sanitizeCheckStateDefs(body.cardDefs, { card: true, boardIds: await boardIds() });
+      await env.DB.prepare(
+        `INSERT INTO check_states (card_id, board_id, states, updated_at, defs) VALUES (?1, ?2, '{}', ?3, ?4)
+         ON CONFLICT(card_id) DO UPDATE SET board_id = excluded.board_id, defs = excluded.defs, updated_at = excluded.updated_at`
+      ).bind(id, boardId, Date.now(), own.length ? JSON.stringify(own) : null).run();
+      return load();
+    }
     if (method !== 'PATCH') throw new HttpError(405, 'Method not allowed');
-    const defs = await loadDefs();
-    const patch = sanitizeCheckStates((await readJson(request, 40000)).states, defs ? defs.map((d) => d.id) : CHECK_STATES);
+    const own = await env.DB.prepare('SELECT defs FROM check_states WHERE card_id = ?1').bind(id).first();
+    const allowed = [...(await boardIds()), ...((own && parseJson(own.defs, null)) || []).map((d) => d.id)];
+    const patch = sanitizeCheckStates((await readJson(request, 40000)).states, allowed);
     const fresh = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null));
     // json_patch merges only these items, so two people ticking different items do not clash.
     await env.DB.prepare(

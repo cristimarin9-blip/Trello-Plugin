@@ -178,26 +178,52 @@ function positionBetween(before, after) {
 }
 
 /**
- * Editor for the board's tick states: rename, icon, colour, "ticks it in Trello", reorder,
- * add and remove (Done stays: it is Trello's own tick). Saves for the whole board.
+ * The states a card offers: the board's (or the defaults), then the card's own extra ones
+ * (marked card: true). A card state whose id the board has since taken is left out.
  */
-function stateEditor(t, defs, custom, ctx, close) {
-  const draft = defs.map((d) => ({ ...d }));
+export function mergeStateDefs(boardDefs, cardDefs) {
+  const board = boardDefs && boardDefs.length ? boardDefs : CHECK_STATES;
+  const ids = new Set(board.map((d) => d.id));
+  return [...board, ...(cardDefs || []).filter((d) => !ids.has(d.id)).map((d) => ({ ...d, card: true }))];
+}
+
+/**
+ * Editor for the tick states, for the whole board or for this card only: rename, icon, colour,
+ * "ticks it in Trello", reorder, add and remove. On the board, Done stays (it is Trello's own
+ * tick); a card adds its own states after the board's.
+ */
+function stateEditor(t, { boardDefs, cardDefs, custom, cardId, scope: startScope }, ctx, close) {
+  const drafts = { board: boardDefs.map((d) => ({ ...d })), card: cardDefs.map((d) => ({ ...d })) };
+  let scope = startScope || 'board';
   const box = el('div', { class: 'state-editor' });
   const save = async (next) => {
     if (next && next.some((s) => !s.label.trim())) return setStatus('Every state needs a name', 'error');
+    const clean = next && next.map(({ card, ...s }) => ({ ...s, label: s.label.trim() }));
     try {
-      const board = await t.board('id');
-      await fieldsApi.saveCheckStateDefs(t, board.id, next && next.map((s) => ({ ...s, label: s.label.trim() })));
-      setStatus(next ? 'Tick states saved for this board' : 'Tick states reset to the defaults', 'success');
+      if (scope === 'card') {
+        await fieldsApi.saveCardCheckStateDefs(t, cardId, clean && clean.length ? clean : null);
+        setStatus(clean && clean.length ? 'Tick states saved for this card' : 'This card\'s own tick states removed', 'success');
+      } else {
+        const board = await t.board('id');
+        await fieldsApi.saveCheckStateDefs(t, board.id, clean);
+        setStatus(clean ? 'Tick states saved for this board' : 'Tick states reset to the defaults', 'success');
+      }
       await ctx.refresh();
     } catch (err) { setStatus(err.message, 'error'); }
   };
   const draw = (focusLast = false) => {
     clear(box);
-    box.append(el('h3', {}, 'Tick states for this board'),
-      el('p', { class: 'muted' }, el('small', {}, 'Every card on this board uses these. States marked "ticks it" also tick the item in Trello, so Trello\'s own count treats them as done. Done is Trello\'s tick: rename or restyle it, but it cannot be removed.')));
+    const draft = drafts[scope];
+    const onCard = scope === 'card';
+    const tabs = el('div', { class: 'segmented state-scope', role: 'tablist' },
+      [['board', 'Whole board'], ['card', `This card only${drafts.card.length ? ` (${drafts.card.length})` : ''}`]].map(([v, l]) =>
+        el('button', { type: 'button', role: 'tab', 'aria-selected': String(scope === v), class: scope === v ? 'on' : '', onclick: () => { scope = v; draw(); } }, l)));
+    box.append(el('div', { class: 'row between' }, el('h3', {}, onCard ? 'Tick states for this card only' : 'Tick states for this board'), tabs),
+      el('p', { class: 'muted' }, el('small', {}, onCard
+        ? `Extra states only this card has, listed after the board's ${boardDefs.length} in the ▾ menu. Use them for something particular to this client or job. States marked "ticks it" also tick the item in Trello.`
+        : 'Every card on this board uses these. States marked "ticks it" also tick the item in Trello, so Trello\'s own count treats them as done. Done is Trello\'s tick: rename or restyle it, but it cannot be removed. For a state only one card needs, use "This card only".')));
     const list = el('div', { class: 'opt-list' });
+    if (onCard && !draft.length) list.append(el('p', { class: 'muted check-none' }, 'No states of its own yet: this card uses the board\'s.'));
     draft.forEach((s, k) => {
       const done = s.id === 'done';
       let sw = tickBox(s);
@@ -214,13 +240,15 @@ function stateEditor(t, defs, custom, ctx, close) {
         el('button', { class: 'icon', 'aria-label': `Remove ${s.label || 'state'}`, disabled: done, title: done ? 'Done is Trello\'s own tick and stays' : 'Remove (items with this state go back to no state)', onclick: () => { draft.splice(k, 1); draw(); } }, '×')));
     });
     list.append(el('button', { class: 'small', disabled: draft.length >= 20, onclick: () => {
-      draft.push({ id: newId(), label: '', icon: TICK_ICONS[(draft.length * 3) % TICK_ICONS.length], color: COLORS[draft.length % COLORS.length], complete: false });
+      const n = draft.length + (onCard ? 4 : 0);
+      draft.push({ id: newId(), label: '', icon: TICK_ICONS[(n * 3) % TICK_ICONS.length], color: COLORS[n % COLORS.length], complete: false });
       draw(true);
-    } }, '+ Add state'));
+    } }, onCard ? '+ Add a state for this card' : '+ Add state'));
     box.append(list, el('div', { class: 'row' },
-      el('button', { class: 'primary', onclick: () => save(draft) }, 'Save states'),
+      el('button', { class: 'primary', onclick: () => save(draft) }, onCard ? 'Save card states' : 'Save board states'),
       el('button', { onclick: close }, 'Cancel'),
-      custom ? el('button', { class: 'small', title: 'Go back to Done, Almost complete, In progress, Waiting, Query, Not done, Not needed', onclick: () => save(null) }, 'Reset to defaults') : null));
+      !onCard && custom ? el('button', { class: 'small', title: 'Go back to Done, Almost complete, In progress, Waiting, Query, Not done, Not needed', onclick: () => save(null) }, 'Reset to defaults') : null,
+      onCard && cardDefs.length ? el('button', { class: 'small', title: 'Remove this card\'s own states (items using them go back to no state)', onclick: () => save([]) }, 'Remove all card states') : null));
     if (focusLast) { const inputs = box.querySelectorAll('.opt-row input[type=text]'); inputs[inputs.length - 1].focus(); }
     ctx.fit();
   };
@@ -242,10 +270,11 @@ export default {
     const card = await t.card('id');
     const [checklists, saved] = await Promise.all([
       cardsApi.checklists(t, card.id),
-      fieldsApi.checkStates(t, card.id).then((r) => ({ states: r.states || {}, defs: r.defs || null }), (err) => ({ states: {}, error: err.message }))
+      fieldsApi.checkStates(t, card.id).then((r) => ({ states: r.states || {}, defs: r.defs || null, cardDefs: r.cardDefs || [] }), (err) => ({ states: {}, cardDefs: [], error: err.message }))
     ]);
     const states = saved.states;
-    const defs = saved.defs && saved.defs.length ? saved.defs : CHECK_STATES;
+    const boardDefs = saved.defs && saved.defs.length ? saved.defs : CHECK_STATES;
+    const defs = mergeStateDefs(boardDefs, saved.cardDefs);
     const DONE = defs.find((d) => d.id === 'done') || CHECK_STATES[0];
     checklists.sort((a, b) => a.pos - b.pos);
     if (!checklists.length) root.append(el('p', { class: 'muted' }, 'No checklists on this card yet. Add one in Trello, or apply a routine.'));
@@ -396,7 +425,7 @@ export default {
             if (!opening) return ctx.fit();
             menu = el('div', { class: 'tick-menu check-menu', role: 'menu', style: `margin-left:${item.depth * 18 + 2}px`,
               onkeydown: (e) => { if (e.key === 'Escape') { menu.remove(); menu = null; caret.setAttribute('aria-expanded', 'false'); caret.focus(); ctx.fit(); } } },
-            defs.map((s) => el('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(st === s), class: st === s ? 'on' : '', onclick: () => setState(s) }, tickBox(s), el('span', {}, s.label))),
+            defs.flatMap((s, k) => [s.card && !(defs[k - 1] || {}).card ? el('div', { class: 'menu-sep', role: 'presentation' }, 'This card only') : null, el('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(st === s), class: st === s ? 'on' : '', onclick: () => setState(s) }, tickBox(s), el('span', {}, s.label))]).filter(Boolean),
             st ? el('button', { type: 'button', role: 'menuitem', onclick: () => setState(null) }, tickBox(null), el('span', { class: 'muted' }, 'Clear')) : null,
             el('button', { type: 'button', role: 'menuitem', class: 'edit-states', onclick: () => openEditor() }, el('span', { class: 'tick-box empty' }, '✎'), el('span', {}, 'Edit states…')));
             row.after(menu);
@@ -439,14 +468,14 @@ export default {
     drawLists();
     // ▾ → Edit states… (or the button below) opens the board's state editor in place of the lists.
     const editorSlot = el('div');
-    const openEditor = () => {
+    const openEditor = (scope) => {
       root.querySelectorAll('.check-menu').forEach((m) => m.remove());
       clear(editorSlot);
-      editorSlot.append(stateEditor(t, defs, !!(saved.defs && saved.defs.length), ctx, () => { clear(editorSlot); ctx.fit(); }));
+      editorSlot.append(stateEditor(t, { boardDefs, cardDefs: saved.cardDefs, custom: !!(saved.defs && saved.defs.length), cardId: card.id, scope }, ctx, () => { clear(editorSlot); ctx.fit(); }));
       editorSlot.scrollIntoView({ block: 'nearest' });
     };
-    if (!saved.error) root.append(el('div', { class: 'row' }, el('button', { class: 'small', onclick: openEditor }, '✎ Edit tick states')), editorSlot);
+    if (!saved.error) root.append(el('div', { class: 'row' }, el('button', { class: 'small', onclick: () => openEditor('board') }, '✎ Edit tick states'), el('button', { class: 'small', title: 'States only this card has, on top of the board\'s', onclick: () => openEditor('card') }, saved.cardDefs.length ? `✎ This card's states (${saved.cardDefs.length})` : '+ States for this card only')), editorSlot);
     if (saved.error) root.append(el('p', { class: 'muted' }, el('small', {}, `Tick states (waiting, almost complete…) are unavailable right now: ${saved.error}`)));
-    root.append(el('p', { class: 'muted' }, el('small', {}, 'Click a box to tick it; click ▾ beside it for other states (change them with ✎ Edit tick states). Drag ⠿ to reorder. Filter and sort with the bar at the top; "Keep sorted" re-sorts the checklist whenever items are added or change. Hover an item for move / indent / sub-point tools. Sub-points are stored as "↳ " prefixes so they also read correctly in Trello\'s own checklist view.')));
+    root.append(el('p', { class: 'muted' }, el('small', {}, 'Click a box to tick it; click ▾ beside it for other states (change them for the whole board with ✎ Edit tick states, or add states only this card needs). Drag ⠿ to reorder. Filter and sort with the bar at the top; "Keep sorted" re-sorts the checklist whenever items are added or change. Hover an item for move / indent / sub-point tools. Sub-points are stored as "↳ " prefixes so they also read correctly in Trello\'s own checklist view.')));
   }
 };

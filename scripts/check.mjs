@@ -22,7 +22,7 @@ for (const file of files) {
 
 // Pure-logic unit checks (no Trello needed).
 const { daysUntil, addMonths, monthsFromEnd, deadlineColor } = await import('../public/js/lib/util.js');
-const { numberItems, depthOf, withDepth, CHECK_STATES, itemState, stateChange, blockEnd, dropPositions, sortItems, filterItems, orderPositions } = await import('../public/js/tabs/checklist.js');
+const { numberItems, depthOf, withDepth, CHECK_STATES, itemState, stateChange, blockEnd, dropPositions, sortItems, filterItems, orderPositions, mergeStateDefs } = await import('../public/js/tabs/checklist.js');
 { // Drag to reorder: an item moves with its sub-points; positions land between the neighbours.
   const items = [['a', 0, 100], ['b', 0, 200], ['b1', 1, 300], ['b2', 2, 400], ['c', 0, 500], ['d', 0, 600]].map(([id, depth, pos]) => ({ id, depth, pos }));
   assert.equal(blockEnd(items, 1), 4, 'b with b1 and b2');
@@ -38,6 +38,13 @@ const { numberItems, depthOf, withDepth, CHECK_STATES, itemState, stateChange, b
   assert.equal(order(dropPositions(items, 4, 1, 1)), 'a c b b1 b2 d');
   assert.equal(order(dropPositions(items, 0, 1, 3)), 'b b1 b2 a c d', 'rest = b b1 b2 c d; before c');
   assert.equal(order(dropPositions(items, 0, 1, 4)), 'b b1 b2 c a d', 'before d');
+}
+{ // Board states first, then the card's own; a card state the board has since taken is dropped.
+  const merged = mergeStateDefs(null, [{ id: 'sent', label: 'Sent' }, { id: 'waiting', label: 'Clash' }]);
+  assert.deepEqual(merged.map((d) => d.id), [...CHECK_STATES.map((d) => d.id), 'sent']);
+  assert.equal(merged.at(-1).card, true);
+  assert.ok(!merged[0].card);
+  assert.deepEqual(mergeStateDefs([{ id: 'done', label: 'Done' }], null).map((d) => d.id), ['done']);
 }
 { // Checklist sorting and filtering: sub-points stay under their item.
   const by = (id) => CHECK_STATES.find((s) => s.id === id);

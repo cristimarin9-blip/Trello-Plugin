@@ -28,7 +28,7 @@ export const VIEW_LIMITS = [50, 100, 250, 500, 1000];
 
 export const LIMITS = {
   checkStates: 500,    // checklist items with a tick state, per card
-  checkStateDefs: 20,  // tick states a board can define
+  checkStateDefs: 20,  // tick states a board can define (and a card can add on top)
   fields: 200,         // fields per board (including sections and headers)
   options: 30,         // options per choice / multi field
   name: 60,            // field name length
@@ -363,20 +363,20 @@ export const CHECK_STATES = ['almost', 'progress', 'waiting', 'query', 'no', 'na
  * Validate a board's own tick states: [{ id, label, icon, color, complete }].
  * "done" (Trello's tick) must be there and always ticks the item; it can be renamed.
  */
-export function sanitizeCheckStateDefs(input) {
-  if (!Array.isArray(input) || !input.length) throw new ValidationError('states must be a list');
+export function sanitizeCheckStateDefs(input, { card = false, boardIds = [] } = {}) {
+  if (!Array.isArray(input) || (!card && !input.length)) throw new ValidationError('states must be a list');
   if (input.length > LIMITS.checkStateDefs) throw new ValidationError(`At most ${LIMITS.checkStateDefs} tick states`);
-  const ids = new Set();
+  const ids = new Set(card ? ['done', ...boardIds] : []);
   const defs = input.map((s, i) => {
     if (!s || typeof s !== 'object') throw new ValidationError(`State ${i + 1} is not valid`);
     const id = String(s.id || '');
-    if (!ID_RE.test(id) || ids.has(id)) throw new ValidationError(`State ${i + 1} has an invalid id`);
+    if (!ID_RE.test(id) || ids.has(id)) throw new ValidationError(card && (id === 'done' || boardIds.includes(id)) ? `State ${i + 1} is already one of the board's states` : `State ${i + 1} has an invalid id`);
     ids.add(id);
     const label = cleanText(s.label, LIMITS.option);
     if (!label) throw new ValidationError(`State ${i + 1} needs a name`);
     return { id, label, icon: symbol(s.icon, '✓'), color: pick(s.color, BADGE_COLORS, 'light-gray'), complete: id === 'done' || !!s.complete };
   });
-  if (!ids.has('done')) throw new ValidationError('The Done state cannot be removed');
+  if (!card && !ids.has('done')) throw new ValidationError('The Done state cannot be removed');
   return defs;
 }
 
