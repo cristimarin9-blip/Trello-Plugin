@@ -364,3 +364,12 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .pie { display: block; box-sizing: border-box; width: 70%; height: 70%; border-radius: 50%; border: 1.2px solid currentColor;
   background: conic-gradient(currentColor var(--p), transparent 0); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pie-char { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Checklist drag to reorder: the ⠿ grip, the rows being moved and the drop line. */
+.check-rows { position: relative; }
+.check-item .drag-grip { flex: none; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; color: var(--muted); opacity: .45; padding: 2px 1px; font-size: 13px; line-height: 1; }
+.check-item:hover .drag-grip { opacity: 1; }
+@media (hover: none) { .check-item .drag-grip { opacity: .8; padding: 4px 3px; font-size: 16px; } }
+.check-item.dragging { position: relative; z-index: 2; background: #e9f2ff; border-radius: 4px; box-shadow: 0 2px 8px rgba(9, 30, 66, .2); }
+.check-item.dragging .drag-grip { cursor: grabbing; }
+.drop-line { position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--blue); pointer-events: none; z-index: 3; box-shadow: 0 0 0 1px #fff; }

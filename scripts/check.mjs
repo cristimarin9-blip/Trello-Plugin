@@ -22,7 +22,23 @@ for (const file of files) {
 
 // Pure-logic unit checks (no Trello needed).
 const { daysUntil, addMonths, monthsFromEnd, deadlineColor } = await import('../public/js/lib/util.js');
-const { numberItems, depthOf, withDepth, CHECK_STATES, itemState, stateChange } = await import('../public/js/tabs/checklist.js');
+const { numberItems, depthOf, withDepth, CHECK_STATES, itemState, stateChange, blockEnd, dropPositions } = await import('../public/js/tabs/checklist.js');
+{ // Drag to reorder: an item moves with its sub-points; positions land between the neighbours.
+  const items = [['a', 0, 100], ['b', 0, 200], ['b1', 1, 300], ['b2', 2, 400], ['c', 0, 500], ['d', 0, 600]].map(([id, depth, pos]) => ({ id, depth, pos }));
+  assert.equal(blockEnd(items, 1), 4, 'b with b1 and b2');
+  assert.equal(blockEnd(items, 2), 4);
+  assert.equal(blockEnd(items, 4), 5);
+  assert.deepEqual(dropPositions(items, 1, 3, 1), [], 'dropped where it was');
+  assert.deepEqual(dropPositions(items, 1, 3, 0), [{ id: 'b', pos: 25 }, { id: 'b1', pos: 50 }, { id: 'b2', pos: 75 }], 'to the top, before a');
+  assert.deepEqual(dropPositions(items, 1, 3, 2), [{ id: 'b', pos: 525 }, { id: 'b1', pos: 550 }, { id: 'b2', pos: 575 }], 'between c and d');
+  const end = dropPositions(items, 0, 1, 5);
+  assert.equal(end.length, 1);
+  assert.ok(end[0].pos > 600, 'to the end, after d');
+  const order = (moves) => [...items].map((it) => ({ ...it, pos: (moves.find((m) => m.id === it.id) || it).pos })).sort((x, y) => x.pos - y.pos).map((it) => it.id).join(' ');
+  assert.equal(order(dropPositions(items, 4, 1, 1)), 'a c b b1 b2 d');
+  assert.equal(order(dropPositions(items, 0, 1, 3)), 'b b1 b2 a c d', 'rest = b b1 b2 c d; before c');
+  assert.equal(order(dropPositions(items, 0, 1, 4)), 'b b1 b2 c a d', 'before d');
+}
 { // Checklist tick states: Trello's tick wins when it disagrees with the saved state.
   const W = await import('../worker/src/fields.js');
   assert.deepEqual(CHECK_STATES.filter((s) => s.id !== 'done').map((s) => s.id), W.CHECK_STATES, 'tick states in step with the worker');

@@ -69,6 +69,28 @@ export function numberItems(items) {
   });
 }
 
+/** Index just after an item's sub-points: an item and its sub-points move together. */
+export function blockEnd(items, i) {
+  let j = i + 1;
+  while (j < items.length && items[j].depth > items[i].depth) j += 1;
+  return j;
+}
+
+/**
+ * New Trello positions when items[from .. from+count) are dropped before rest[to], where
+ * rest is the list without them (to = rest.length: at the end). [] when nothing moves.
+ */
+export function dropPositions(items, from, count, to) {
+  if (to === from) return [];
+  const rest = [...items.slice(0, from), ...items.slice(from + count)];
+  const before = rest[to - 1];
+  const after = rest[to];
+  const lo = before ? before.pos : 0;
+  const hi = after ? after.pos : lo + 65536 * (count + 1);
+  const step = (hi - lo) / (count + 1);
+  return items.slice(from, from + count).map((it, k) => ({ id: it.id, pos: lo + step * (k + 1) }));
+}
+
 function positionBetween(before, after) {
   if (!before && !after) return 'bottom';
   if (!before) return 'top';
@@ -161,7 +183,54 @@ export default {
       const counts = defs.filter((s) => s.id !== 'done').map((s) => [s, items.filter((it) => itemState(it, states[it.id], defs) === s).length]).filter(([, n]) => n);
       root.append(el('h3', {}, `${checklist.name} `, el('small', {}, `${done}/${items.length}`),
         counts.length ? el('span', { class: 'check-counts' }, counts.map(([s, n]) => el('span', { title: s.label }, tickBox(s), ` ${n}`))) : null));
-      const container = el('div');
+      const container = el('div', { class: 'check-rows' });
+      const rowEls = [];
+      // Drag the ⠿ grip (mouse or finger) to move an item, with its sub-points, up or down.
+      const startDrag = (e, i) => {
+        if (e.button) return;
+        e.preventDefault();
+        root.querySelectorAll('.check-menu').forEach((m) => m.remove());
+        const grip = e.currentTarget;
+        const end = blockEnd(items, i);
+        const moving = rowEls.slice(i, end);
+        const others = rowEls.filter((_, k) => k < i || k >= end);
+        const line = el('div', { class: 'drop-line', 'aria-hidden': 'true' });
+        container.append(line);
+        moving.forEach((r) => r.classList.add('dragging'));
+        const startY = e.clientY;
+        let to = i;
+        const place = () => {
+          const ref = others[to] || others[others.length - 1];
+          if (!ref) return;
+          line.style.top = `${to < others.length ? ref.offsetTop - 2 : ref.offsetTop + ref.offsetHeight - 1}px`;
+          line.style.marginLeft = `${items[i].depth * 18}px`;
+        };
+        place();
+        const move = (ev) => {
+          moving.forEach((r) => { r.style.transform = `translateY(${ev.clientY - startY}px)`; });
+          to = others.findIndex((r) => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+          if (to === -1) to = others.length;
+          place();
+        };
+        const finish = (save) => {
+          grip.removeEventListener('pointermove', move);
+          grip.removeEventListener('pointerup', onUp);
+          grip.removeEventListener('pointercancel', onCancel);
+          line.remove();
+          moving.forEach((r) => { r.classList.remove('dragging'); r.style.transform = ''; });
+          const changes = save ? dropPositions(items, i, end - i, to) : [];
+          if (changes.length) {
+            act(() => Promise.all(changes.map((c) => cardsApi.updateCheckItem(t, card.id, c.id, { pos: c.pos }))),
+              changes.length > 1 ? `Moved, with ${changes.length - 1} sub-point${changes.length > 2 ? 's' : ''}` : 'Moved');
+          }
+        };
+        const onUp = () => finish(true);
+        const onCancel = () => finish(false);
+        try { grip.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
+        grip.addEventListener('pointermove', move);
+        grip.addEventListener('pointerup', onUp);
+        grip.addEventListener('pointercancel', onCancel);
+      };
       items.forEach((item, i) => {
         const st = itemState(item, states[item.id], defs);
         const row = el('div', { class: `check-item${item.state === 'complete' ? ' done' : ''}${st && st.complete && st.id !== 'done' ? ' na' : ''}`, style: `padding-left:${item.depth * 18}px` });
@@ -209,7 +278,9 @@ export default {
           } }, '+'),
           el('button', { class: 'icon', title: 'Delete', onclick: () => { if (window.confirm(`Delete "${item.text}"?`)) act(() => checklistsApi.deleteItem(t, checklist.id, item.id)); } }, '✕')
         );
-        row.append(...[tick, caret, el('span', { class: 'num' }, numbers[i]), el('span', { class: 'name' }, item.text),
+        const grip = el('span', { class: 'drag-grip', title: 'Drag to move (sub-points move with it)', 'aria-hidden': 'true', onpointerdown: (e) => startDrag(e, i) }, '⠿');
+        rowEls.push(row);
+        row.append(...[grip, tick, caret, el('span', { class: 'num' }, numbers[i]), el('span', { class: 'name' }, item.text),
           st && !st.complete ? el('span', { class: `pill ${st.color} check-state` }, st.label) : null, tools].filter(Boolean));
         container.append(row);
       });
@@ -230,6 +301,6 @@ export default {
     };
     if (!saved.error) root.append(el('div', { class: 'row' }, el('button', { class: 'small', onclick: openEditor }, '✎ Edit tick states')), editorSlot);
     if (saved.error) root.append(el('p', { class: 'muted' }, el('small', {}, `Tick states (waiting, almost complete…) are unavailable right now: ${saved.error}`)));
-    root.append(el('p', { class: 'muted' }, el('small', {}, 'Click a box to tick it; click ▾ beside it for other states (change them with ✎ Edit tick states). Hover an item for move / indent / sub-point tools. Sub-points are stored as "↳ " prefixes so they also read correctly in Trello\'s own checklist view.')));
+    root.append(el('p', { class: 'muted' }, el('small', {}, 'Click a box to tick it; click ▾ beside it for other states (change them with ✎ Edit tick states). Drag ⠿ to reorder. Hover an item for move / indent / sub-point tools. Sub-points are stored as "↳ " prefixes so they also read correctly in Trello\'s own checklist view.')));
   }
 };

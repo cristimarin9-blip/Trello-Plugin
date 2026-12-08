@@ -921,8 +921,9 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
 { // Checklist tab: one click ticks; ▾ picks a state (waiting, almost complete, not needed…).
   const I = (n) => `${'b'.repeat(23)}${n}`;
   const items = [{ id: I(1), name: 'Tomkins, Royston', state: 'incomplete', pos: 1 }, { id: I(2), name: 'Cunnington, Alun', state: 'incomplete', pos: 2 },
-    { id: I(3), name: 'Gallagher, Ian', state: 'complete', pos: 3 }, { id: I(4), name: 'Kassim, Tawfik', state: 'incomplete', pos: 4 }];
+    { id: I(3), name: 'Gallagher, Ian', state: 'complete', pos: 3 }, { id: I(4), name: 'Kassim, Tawfik', state: 'incomplete', pos: 4 }, { id: I(5), name: '↳ Payslips received', state: 'incomplete', pos: 5 }];
   const puts = [];
+  const moves = [];
   await context.route('https://api.trello.com/1/cards/*/checklists**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
     body: JSON.stringify([{ id: 'k9', name: 'Checklist', pos: 1, checkItems: items }]) }));
   await context.route('https://api.trello.com/1/cards/*/checkItem/**', (route) => {
@@ -930,9 +931,10 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'PUT', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept' } });
     const id = req.url().split('/checkItem/')[1].split('?')[0];
     const body = JSON.parse(req.postData() || '{}');
-    puts.push([id, body.state]);
+    if (body.state) puts.push([id, body.state]);
     const it = items.find((x) => x.id === id);
     if (it && body.state) it.state = body.state;
+    if (it && body.pos !== undefined) { it.pos = Number(body.pos); moves.push([id, Number(body.pos)]); }
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' });
   });
   store.ticks = {};
@@ -1010,6 +1012,35 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   await page.locator('button', { hasText: '✎ Edit tick states' }).click();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/checklist-state-editor.png`, fullPage: true });
   await page.locator('.state-editor button', { hasText: 'Cancel' }).click();
+  // Drag Kassim (with its sub-point) above Cunnington with the mouse.
+  {
+    const order = async () => (await page.locator('.check-item .name').allTextContents()).join(' / ');
+    const grip = row('Kassim').locator('.drag-grip');
+    const target = await row('Cunnington').boundingBox();
+    const from = await grip.boundingBox();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 4, target.y + 4, { steps: 8 });
+    if (!(await page.locator('.drop-line').count())) errors.push('no drop line while dragging');
+    if ((await page.locator('.check-item.dragging').count()) !== 2) errors.push('the sub-point should move with its item');
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/checklist-drag.png`, clip: { x: 0, y: 0, width: 900, height: 260 } });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    const moved = moves.map(([id]) => id).join(',');
+    if (moved !== `${I(4)},${I(5)}` || !(moves[0][1] > 1 && moves[0][1] < moves[1][1] && moves[1][1] < 2)) errors.push(`drag saved: ${JSON.stringify(moves)}`);
+    const now = await order();
+    if (now !== 'Tomkins, Royston / Kassim, Tawfik / Payslips received / Cunnington, Alun / Gallagher, Ian') errors.push(`order after drag: ${now}`);
+    if (!/Moved, with 1 sub-point/.test(await page.locator('#status').textContent())) errors.push('no "Moved" message');
+    // Dropping where it started saves nothing.
+    moves.length = 0;
+    const g2 = await row('Gallagher').locator('.drag-grip').boundingBox();
+    await page.mouse.move(g2.x + 3, g2.y + 3);
+    await page.mouse.down();
+    await page.mouse.move(g2.x + 3, g2.y + 6, { steps: 3 });
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    if (moves.length) errors.push(`a drop in place saved ${JSON.stringify(moves)}`);
+  }
   if (process.env.SHOTS) {
     await row('Cunnington').locator('.check-caret').click();
     await page.screenshot({ path: `${process.env.SHOTS}/checklist-states.png` });
