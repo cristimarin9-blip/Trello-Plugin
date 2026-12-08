@@ -928,13 +928,15 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
     { id: I(3), name: 'Gallagher, Ian', state: 'complete', pos: 3 }, { id: I(4), name: 'Kassim, Tawfik', state: 'incomplete', pos: 4 }, { id: I(5), name: '↳ Payslips received', state: 'incomplete', pos: 5 }];
   const puts = [];
   const moves = [];
+  let slow = 0;
   await context.route('https://api.trello.com/1/cards/*/checklists**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
     body: JSON.stringify([{ id: 'k9', name: 'Checklist', pos: 1, checkItems: items }]) }));
-  await context.route('https://api.trello.com/1/cards/*/checkItem/**', (route) => {
+  await context.route('https://api.trello.com/1/cards/*/checkItem/**', async (route) => {
     const req = route.request();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'PUT', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept' } });
     const id = req.url().split('/checkItem/')[1].split('?')[0];
     const body = JSON.parse(req.postData() || '{}');
+    if (slow) await new Promise((r) => setTimeout(r, slow));
     if (body.state) puts.push([id, body.state]);
     const it = items.find((x) => x.id === id);
     if (it && body.state) it.state = body.state;
@@ -1078,6 +1080,26 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
     await page.waitForTimeout(200);
     if (moves.length) errors.push(`a drop in place saved ${JSON.stringify(moves)}`);
   }
+  // Ticking shows at once and the tab never goes blank while it reloads.
+  {
+    await page.evaluate(() => {
+      window.__blank = 0;
+      const tb = document.getElementById('tab-body');
+      new MutationObserver(() => { if (!tb.querySelector('.check-item')) window.__blank += 1; }).observe(tb, { childList: true, subtree: true });
+    });
+    slow = 700;
+    await row('Payslips').locator('.check-tick').click();
+    await page.waitForTimeout(150);
+    if (!(await row('Payslips').getAttribute('class')).includes('done')) errors.push('a tick should show before Trello has saved it');
+    await page.waitForTimeout(1200);
+    if (!(await row('Payslips').getAttribute('class')).includes('done')) errors.push('tick lost after saving');
+    await row('Payslips').locator('.check-tick').click();
+    await page.waitForTimeout(150);
+    if ((await row('Payslips').getAttribute('class')).includes('done')) errors.push('an untick should show at once');
+    await page.waitForTimeout(1200);
+    slow = 0;
+    if (await page.evaluate(() => window.__blank)) errors.push('the checklist went blank while saving');
+  }
   // Filter and sort.
   {
     const names = async () => (await page.locator('.check-item .name').allTextContents()).join(' / ');
@@ -1134,6 +1156,29 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
     if (JSON.stringify(await page.evaluate(() => window.__makeT().get('card', 'shared', 'checkSort'))) !== '{}') errors.push('Stop should clear checkSort');
     if (await page.locator('.drag-grip.off').count()) errors.push('dragging should be back after Stop');
     items.pop();
+    // Print: the numbered order, or as filtered and sorted on the Checklist tab.
+    await page.locator('select[aria-label=Show]').selectOption('open');
+    await sortBy('az');
+    await page.goto(`${BASE}/views/print.html`, { waitUntil: 'networkidle' });
+    await page.locator('.p-checklist').waitFor();
+    const printed = () => page.locator('.print-preview .p-checklist .p-check-name').allTextContents();
+    const numbered = await printed();
+    if (numbered[0] !== 'Tomkins, Royston' || numbered.length !== 5) errors.push(`print numbered: ${numbered.join(' / ')}`);
+    await page.locator('select[aria-label="Checklists: Order"]').selectOption('tab');
+    await page.waitForTimeout(300);
+    const asTab = await printed();
+    const open = items.filter((x) => x.state !== 'complete').map((x) => x.name);
+    if (asTab.includes('Tomkins, Royston') || !open.every((n) => asTab.includes(n.replace('↳ ', '')))) errors.push(`print as tab (open: ${open.join(', ')}): ${asTab.join(' / ')}`);
+    const tops = asTab.filter((n) => n !== 'Payslips received');
+    if (tops.join('|') !== [...tops].sort((a, b) => a.localeCompare(b)).join('|')) errors.push(`print not A–Z: ${asTab.join(' / ')}`);
+    const note = await page.locator('.p-check-view').textContent();
+    if (note !== 'Showing open items, sorted Name A–Z (as on the Checklist tab).') errors.push(`print note: ${note}`);
+    const nums = await page.locator('.print-preview .p-checklist .p-num').allTextContents();
+    if (nums[0] === '1') errors.push(`items should keep their checklist numbers: ${nums.join(' ')}`);
+    if (process.env.SHOTS) { await page.locator('.print-preview .p-check-view').scrollIntoViewIfNeeded(); const b = await page.locator('.print-preview .p-check-view').boundingBox(); await page.screenshot({ path: `${process.env.SHOTS}/print-checklist-tab-order.png`, clip: { x: Math.max(0, b.x - 20), y: Math.max(0, b.y - 40), width: 760, height: 200 } }); }
+    await page.evaluate(() => localStorage.removeItem('keel:checklist-view'));    await page.goto(`${BASE}/views/card-back.html`, { waitUntil: 'networkidle' });
+    await page.locator('.tabs button.tab', { hasText: 'Checklist' }).click();
+    await row('Tomkins').waitFor();
   }
   if (process.env.SHOTS) {
     await row('Cunnington').locator('.check-caret').click();

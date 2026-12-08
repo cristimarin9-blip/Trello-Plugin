@@ -11,7 +11,7 @@ import { PRIORITIES } from '../features/priority.js';
 import { SECTIONS, PAGE, HANDOVER_MAX, defaultLayout, sanitizeLayout, compactLayout } from '../lib/print-layout.js';
 import { byId, clear, el, formatDate, formatDateTime, setStatus } from '../lib/util.js';
 import { paginate } from '../lib/paginate.js';
-import { CHECK_STATES, mergeStateDefs, itemState, depthOf, numberItems } from '../tabs/checklist.js';
+import { CHECK_STATES, mergeStateDefs, savedView, sortItems, filterItems, SORTS, itemState, depthOf, numberItems } from '../tabs/checklist.js';
 
 const t = initIframe();
 const app = byId('app');
@@ -154,20 +154,35 @@ const RENDER = {
     const saved = data.checkStates || {};
     const states = saved.states || {};
     const defs = mergeStateDefs(saved.defs, saved.cardDefs);
-    return el('div', {}, lists.map((l) => {
+    const tabView = opts.order === 'tab' && data.card ? savedView(data.card.id) : null;
+    const SHOW = { open: 'open items', done: 'done items', none: 'open items with no state' };
+    const describe = tabView && [
+      tabView.q.trim() ? `matching "${tabView.q.trim()}"` : null,
+      tabView.show !== 'all' ? (SHOW[tabView.show] || `items marked ${(defs.find((d) => `state:${d.id}` === tabView.show) || { label: 'a removed state' }).label}`) : null,
+      tabView.sort !== 'manual' ? `sorted ${SORTS[tabView.sort] || ''}` : null].filter(Boolean).join(', ');
+    return el('div', {}, describe ? el('p', { class: 'p-muted p-check-view' }, `Showing ${describe} (as on the Checklist tab).`) : null, lists.map((l) => {
       const items = [...(l.checkItems || [])].sort((a, b) => a.pos - b.pos).map((i) => ({ ...i, ...depthOf(i.name) }));
       const numbers = numberItems(items);
-      const rows = items.map((i, k) => ({ i, n: numbers[k], st: itemState(i, states[i.id], defs) }));
+      const stateOf = (i) => itemState(i, states[i.id], defs);
+      const all = items.map((i, k) => ({ i, n: numbers[k], st: stateOf(i) }));
       const done = items.filter((i) => i.state === 'complete').length;
-      const counts = defs.filter((s) => s.id !== 'done').map((s) => [s, rows.filter((r) => r.st === s).length]).filter(([, n]) => n);
+      const counts = defs.filter((s) => s.id !== 'done').map((s) => [s, all.filter((r) => r.st === s).length]).filter(([, n]) => n);
+      // As on the Checklist tab: its sort, and only the items its filter shows (their parents
+      // come along in grey). Items keep their numbers from the checklist order.
+      let rows = all;
+      if (tabView) {
+        const { visible, matched } = filterItems(items, tabView, stateOf);
+        rows = sortItems(items, tabView.sort, stateOf, defs).filter((i) => visible.has(i.id))
+          .map((i) => ({ ...all[items.indexOf(i)], context: !matched.has(i.id) }));
+      }
       const shown = opts.hideDone ? rows.filter((r) => r.i.state !== 'complete') : rows;
       return el('div', { class: 'p-checklist' },
         el('h4', { class: 'p-subhead' }, `${l.name} (${done}/${items.length})`,
           counts.length ? el('span', { class: 'p-check-counts' }, counts.map(([s, n]) => el('span', { title: s.label }, pTick(s), `${s.label} ${n}`))) : null),
-        shown.length ? el('ul', { class: 'p-checks' }, shown.map(({ i, n, st }) => el('li', {
-          class: `${i.state === 'complete' ? 'done' : ''}${st && st.complete && st.id !== 'done' ? ' na' : ''}`, style: i.depth ? `margin-left:${i.depth * 18}px` : null },
+        shown.length ? el('ul', { class: 'p-checks' }, shown.map(({ i, n, st, context }) => el('li', {
+          class: `${i.state === 'complete' ? 'done' : ''}${st && st.complete && st.id !== 'done' ? ' na' : ''}${context ? ' context' : ''}`, style: i.depth ? `margin-left:${i.depth * 18}px` : null },
         pTick(st), el('span', { class: 'p-num' }, n), el('span', { class: 'p-check-name' }, i.text),
-        st && st.id !== 'done' ? el('span', { class: `p-state ${st.color || ''}` }, st.label) : null))) : el('p', { class: 'p-muted' }, 'All items done.'));
+        st && st.id !== 'done' ? el('span', { class: `p-state ${st.color || ''}` }, st.label) : null))) : el('p', { class: 'p-muted' }, tabView ? 'No items match the Checklist tab\'s filter.' : 'All items done.'));
     }));
   },
 

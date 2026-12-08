@@ -118,19 +118,23 @@ async function renderTab(tab, root) {
   }
 }
 
+// Tabs are drawn off-screen and swapped in when ready, so the card back never goes blank
+// while a tab reloads (e.g. after ticking a checklist item). Only the newest draw is shown.
+let drawSeq = 0;
 async function renderBody() {
-  clear(body);
+  const seq = ++drawSeq;
+  const next = document.createDocumentFragment();
   const tabs = openTabs();
+  let cls = '';
   if (!state.several || tabs.length < 2) {
-    body.className = '';
     const root = el('div');
-    body.append(root);
+    next.append(root);
     await renderTab(tabs[0] || visible[0], root);
   } else {
-    body.className = 'panels stack';
+    cls = 'panels stack';
     await Promise.all(tabs.map((tab, i) => {
       const root = el('div', { class: 'panel-body' });
-      body.append(el('section', { class: 'panel', 'aria-label': tab.label },
+      next.append(el('section', { class: 'panel', 'aria-label': tab.label },
         el('header', {}, el('span', {}, tab.label),
           el('span', { class: 'panel-tools' },
             el('button', { class: 'icon', title: `Move ${tab.label} up`, 'aria-label': `Move ${tab.label} up`, disabled: i === 0, onclick: () => move(tab.id, -1) }, '↑'),
@@ -140,6 +144,9 @@ async function renderBody() {
       return renderTab(tab, root);
     }));
   }
+  if (seq !== drawSeq) return;
+  body.className = cls;
+  body.replaceChildren(next);
   fit(t, 120);
 }
 

@@ -144,6 +144,15 @@ const VIEW_KEY = 'keel:checklist-view';
 const view = (() => {
   try { const v = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}'); return { open: false, q: '', show: typeof v.show === 'string' ? v.show : 'all', sort: SORTS[v.sort] ? v.sort : 'manual' }; } catch { return { open: false, q: '', show: 'all', sort: 'manual' }; }
 })();
+// The search text is per card and per browser tab (sessionStorage), so Print can use it too.
+const qKey = (cardId) => `keel:checklist-q:${cardId}`;
+const saveQuery = (cardId) => { try { if (view.q.trim()) sessionStorage.setItem(qKey(cardId), view.q); else sessionStorage.removeItem(qKey(cardId)); } catch { /* blocked */ } };
+/** The Checklist tab's current filter and sort for a card: { q, show, sort }. */
+export function savedView(cardId) {
+  let q = view.q;
+  try { q = sessionStorage.getItem(qKey(cardId)) || ''; } catch { /* blocked */ }
+  return { q, show: view.show, sort: view.sort };
+}
 const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ show: view.show, sort: view.sort })); } catch { /* private mode */ } };
 // Checklists sorted automatically in this window, so a failed save is not retried in a loop.
 const autoSorted = new Map();
@@ -279,14 +288,34 @@ export default {
     checklists.sort((a, b) => a.pos - b.pos);
     if (!checklists.length) root.append(el('p', { class: 'muted' }, 'No checklists on this card yet. Add one in Trello, or apply a routine.'));
     const keep = (await get(t, 'card', KEYS.checkSort)) || {};
+    if (!view.q) view.q = savedView(card.id).q;
     const stateOf = (it) => itemState(it, states[it.id], defs);
 
+    // Saves, then reloads the tab once nothing else is saving (so a quick second tick is not
+    // undone by the first one's reload). A failed save reloads too, putting the screen right.
+    let pending = 0;
     const act = async (fn, okMessage) => {
-      try { await fn(); if (okMessage) setStatus(okMessage, 'success'); await ctx.refresh(); } catch (err) { setStatus(err.message, 'error'); }
+      pending += 1;
+      let ok = true;
+      try { await fn(); if (okMessage) setStatus(okMessage, 'success'); } catch (err) { ok = false; setStatus(err.message, 'error'); }
+      pending -= 1;
+      if (!pending || !ok) await ctx.refresh();
+    };
+    // Shows a change at once, before Trello has saved it: { id, pos?, state?, name? } per item.
+    const showNow = (changes, tickStates = {}) => {
+      for (const c of changes) {
+        for (const cl of checklists) {
+          const it = (cl.checkItems || []).find((x) => x.id === c.id);
+          if (it) { const { id, ...rest } = c; Object.assign(it, rest); }
+        }
+      }
+      for (const [id, s] of Object.entries(tickStates)) { if (s === null) delete states[id]; else states[id] = s; }
+      drawLists();
     };
 
     // Saves an order into Trello (one PUT per item that moves).
     const saveOrder = async (changes) => {
+      showNow(changes);
       for (let k = 0; k < changes.length; k += 6) {
         await Promise.all(changes.slice(k, k + 6).map((c) => cardsApi.updateCheckItem(t, card.id, c.id, { pos: c.pos })));
       }
@@ -304,13 +333,13 @@ export default {
     let repaintToggle = () => {};
     if (checklists.length) {
       const search = el('input', { type: 'search', class: 'check-search', placeholder: 'Filter items…', 'aria-label': 'Filter checklist items', value: view.q,
-        oninput: () => { view.q = search.value; drawLists(); } });
+        oninput: () => { view.q = search.value; saveQuery(card.id); drawLists(); } });
       const show = el('select', { 'aria-label': 'Show', onchange: () => { view.show = show.value; saveView(); drawLists(); } },
         [['all', 'All items'], ['open', 'Open items'], ['done', 'Done items'], ['none', 'Open, no state']].map(([v, l]) => el('option', { value: v, selected: view.show === v }, l)),
         el('optgroup', { label: 'With state' }, defs.map((s) => el('option', { value: `state:${s.id}`, selected: view.show === `state:${s.id}` }, `${s.icon} ${s.label}`))));
       const sort = el('select', { 'aria-label': 'Sort', onchange: () => { view.sort = sort.value; saveView(); drawLists(); } },
         Object.entries(SORTS).map(([v, l]) => el('option', { value: v, selected: view.sort === v }, `Sort: ${l}`)));
-      const reset = el('button', { class: 'small', title: 'Show every item in checklist order', onclick: () => { view.q = ''; view.show = 'all'; view.sort = 'manual'; search.value = ''; show.value = 'all'; sort.value = 'manual'; saveView(); drawLists(); } }, 'Clear');
+      const reset = el('button', { class: 'small', title: 'Show every item in checklist order', onclick: () => { view.q = ''; view.show = 'all'; view.sort = 'manual'; search.value = ''; show.value = 'all'; sort.value = 'manual'; saveView(); saveQuery(card.id); drawLists(); } }, 'Clear');
       const bar = el('div', { class: 'row check-toolbar' }, el('div', { class: 'grow' }, search), show, sort, reset);
       // Collapsed by default; the button says how many are on (e.g. a sort remembered from before).
       const active = () => [view.q.trim(), view.show !== 'all', view.sort !== 'manual'].filter(Boolean).length;
@@ -346,7 +375,8 @@ export default {
         const sig = want.map((c) => c.id).join(',');
         if (want.length && autoSorted.get(checklist.id) !== sig) {
           autoSorted.set(checklist.id, sig);
-          act(() => saveOrder(want), `${checklist.name}: sorted (${SORTS[auto]})`);
+          // After this draw finishes: saving redraws the lists in the new order.
+          setTimeout(() => act(() => saveOrder(want), `${checklist.name}: sorted (${SORTS[auto]})`), 0);
         }
       }
       const mode = view.sort !== 'manual' ? view.sort : 'manual';
@@ -406,6 +436,7 @@ export default {
           moving.forEach((r) => { r.classList.remove('dragging'); r.style.transform = ''; });
           const changes = save ? dropPositions(items, i, end - i, to) : [];
           if (changes.length) {
+            showNow(changes);
             act(() => Promise.all(changes.map((c) => cardsApi.updateCheckItem(t, card.id, c.id, { pos: c.pos }))),
               changes.length > 1 ? `Moved, with ${changes.length - 1} sub-point${changes.length > 2 ? 's' : ''}` : 'Moved');
           }
@@ -424,6 +455,7 @@ export default {
         const row = el('div', { class: `check-item${item.state === 'complete' ? ' done' : ''}${st && st.complete && st.id !== 'done' ? ' na' : ''}${matched.has(item.id) ? '' : ' context'}`, style: `padding-left:${item.depth * 18}px` });
         const setState = (state) => act(async () => {
           const change = stateChange(item, states[item.id], state);
+          showNow(change.trello ? [{ id: item.id, state: change.trello }] : [], change.saved !== undefined ? { [item.id]: change.saved } : {});
           await Promise.all([
             change.trello ? cardsApi.updateCheckItem(t, card.id, item.id, { state: change.trello }) : null,
             change.saved !== undefined ? fieldsApi.patchCheckStates(t, card.id, { [item.id]: change.saved }) : null
@@ -451,11 +483,12 @@ export default {
             (menu.querySelector('button.on') || menu.querySelector('button')).focus();
             ctx.fit();
           } }, '▾');
+        const update = (fields) => act(() => { showNow([{ id: item.id, ...fields }]); return cardsApi.updateCheckItem(t, card.id, item.id, fields); });
         const tools = el('span', { class: 'tools' },
-          el('button', { class: 'icon', title: canDrag ? 'Move up' : 'Clear the filter and sort (and stop automatic sorting) to move items', disabled: !canDrag || i === 0, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { pos: positionBetween(items[i - 2], items[i - 1]) })) }, '▲'),
-          el('button', { class: 'icon', title: canDrag ? 'Move down' : 'Clear the filter and sort (and stop automatic sorting) to move items', disabled: !canDrag || i === items.length - 1, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { pos: positionBetween(items[i + 1], items[i + 2]) })) }, '▼'),
-          el('button', { class: 'icon', title: 'Outdent', disabled: item.depth === 0, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { name: withDepth(item.text, item.depth - 1) })) }, '⇤'),
-          el('button', { class: 'icon', title: 'Indent (make sub-point)', disabled: i === 0 || item.depth >= 3, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { name: withDepth(item.text, item.depth + 1) })) }, '⇥'),
+          el('button', { class: 'icon', title: canDrag ? 'Move up' : 'Clear the filter and sort (and stop automatic sorting) to move items', disabled: !canDrag || i === 0, onclick: () => update({ pos: positionBetween(items[i - 2], items[i - 1]) }) }, '▲'),
+          el('button', { class: 'icon', title: canDrag ? 'Move down' : 'Clear the filter and sort (and stop automatic sorting) to move items', disabled: !canDrag || i === items.length - 1, onclick: () => update({ pos: positionBetween(items[i + 1], items[i + 2]) }) }, '▼'),
+          el('button', { class: 'icon', title: 'Outdent', disabled: item.depth === 0, onclick: () => update({ name: withDepth(item.text, item.depth - 1) }) }, '⇤'),
+          el('button', { class: 'icon', title: 'Indent (make sub-point)', disabled: i === 0 || item.depth >= 3, onclick: () => update({ name: withDepth(item.text, item.depth + 1) }) }, '⇥'),
           el('button', { class: 'icon', title: 'Add sub-point below', onclick: () => {
             const text = window.prompt(`Sub-point under "${item.text}":`);
             if (!text) return;
