@@ -220,6 +220,25 @@ assert.equal((await call('GET', `/fields/board/${BOARD}/log`)).status, 404);
 assert.equal((await call('PUT', `/fields/card/${CARD}/views`, { body: { views: [] } })).status, 404);
 assert.equal((await call('GET', `/fields/card/${CARD2}/log`)).body.events.length, 0, 'history is per card');
 
+// Checklist tick states: per card, merged item by item; null removes; only known states.
+{
+  const item = (n) => String(n).padStart(24, 'a');
+  r = await call('GET', `/fields/card/${CARD}/ticks`);
+  assert.deepEqual(r.body, { states: {} });
+  r = await call('PATCH', `/fields/card/${CARD}/ticks`, { body: { states: { [item(1)]: 'waiting', [item(2)]: 'almost' } } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  r = await call('PATCH', `/fields/card/${CARD}/ticks`, { body: { states: { [item(2)]: null, [item(3)]: 'na' } } });
+  assert.deepEqual(r.body.states, { [item(1)]: 'waiting', [item(3)]: 'na' }, 'merged; null removes');
+  assert.deepEqual((await call('GET', `/fields/card/${CARD}/ticks`)).body.states, { [item(1)]: 'waiting', [item(3)]: 'na' });
+  assert.deepEqual((await call('GET', `/fields/card/${CARD2}/ticks`)).body.states, {}, 'per card');
+  for (const states of [{ [item(1)]: 'done' }, { [item(1)]: 'bogus' }, { 'not-an-id': 'waiting' }, {}, ['waiting'], null]) {
+    assert.equal((await call('PATCH', `/fields/card/${CARD}/ticks`, { body: { states } })).status, 400, JSON.stringify(states));
+  }
+  assert.equal((await call('GET', `/fields/card/${STRANGER_CARD}/ticks`)).status, 403);
+  assert.equal((await call('GET', `/fields/board/${BOARD}/ticks`)).status, 404);
+  assert.equal((await call('PUT', `/fields/card/${CARD}/ticks`, { body: { states: {} } })).status, 405);
+}
+
 // Import sample is stored.
 r = await call('POST', `/fields/board/${BOARD}/sample`, { body: { board: [{ idPlugin: 'p', value: '{}' }] } });
 assert.equal(r.status, 200);

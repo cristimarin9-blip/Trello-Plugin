@@ -8,7 +8,7 @@ A Trello Power-Up built for an accountancy practice. It adds, to any board you e
 | Companies House lookup (by number or name) + deadlines at a glance | Card back → **Keel** section → **Company** tab · deadline badges on the card front |
 | Client CRM (bookkeeping / accounts / VAT / PAYE stages) | Card back → **Client stages** tab · board button **Client CRM** (all clients in one table, CSV export) |
 | Task card ↔ subtask cards | Card button **Subtasks** · card back → **Subtasks** tab · badges "↑ parent" and "☑ 2/5 subtasks" |
-| Checklist sub-points and ordering | Card back → **Checklist** tab (numbered 1, 1.1, 1.2…, move up/down, indent/outdent) |
+| Checklist sub-points, ordering and tick states | Card back → **Checklist** tab (numbered 1, 1.1, 1.2…, move up/down, indent/outdent; ▾ beside a tick for Waiting, Almost complete, Query, Not done, Not needed…) |
 | Card history | Card back → **History** tab |
 | Who viewed a card / card views | Card back → **Who viewed** tab · "Views" badge on the card back |
 | Board visits & activity audit | Board button **Activity audit** |

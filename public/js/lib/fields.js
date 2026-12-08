@@ -173,7 +173,9 @@ export const api = {
   patchCard: (t, cardId, patch) => request(t, 'PATCH', `/card/${cardId}`, patch),
   sample: (t, boardId, body) => request(t, 'POST', `/board/${boardId}/sample`, body),
   cardLog: (t, cardId) => request(t, 'GET', `/card/${cardId}/log`),
-  logEvent: (t, cardId, event) => request(t, 'POST', `/card/${cardId}/log`, event)
+  logEvent: (t, cardId, event) => request(t, 'POST', `/card/${cardId}/log`, event),
+  checkStates: (t, cardId) => request(t, 'GET', `/card/${cardId}/ticks`),
+  patchCheckStates: (t, cardId, states) => request(t, 'PATCH', `/card/${cardId}/ticks`, { states })
 };
 
 // --- Values -------------------------------------------------------------------

@@ -337,3 +337,18 @@ tr.clickable:hover td { background: var(--bg-soft); }
 .tick-menu button:hover, .tick-menu button:focus-visible { background: var(--bg-soft); }
 .tick-menu button.on { background: #e9f2ff; font-weight: 600; }
 .tick-icon-select { width: 4.2em; font-size: 15px; }
+
+/* Checklist tick states: the box ticks; ▾ beside it picks another state. */
+.check-item .check-tick { background: none; border: 0; padding: 1px; line-height: 0; }
+.check-item .check-tick .tick-box { width: 20px; height: 20px; font-size: 12px; }
+.check-item .check-tick .tick-box.big { font-size: 17px; }
+.check-item .check-caret { background: none; border: 0; padding: 0 3px; margin-left: -4px; font-size: 11px; color: var(--muted); opacity: .45; line-height: 1; }
+.check-item:hover .check-caret, .check-item .check-caret:focus-visible, .check-item .check-caret[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .check-item .check-caret { opacity: .8; } }
+.check-item .check-state { font-size: 10px; padding: 0 6px; }
+.check-item.na .name { text-decoration: line-through; color: var(--muted); font-style: italic; }
+.check-menu { margin: 2px 0 6px; }
+.check-counts { display: inline-flex; gap: 8px; margin-left: 10px; font-size: 12px; font-weight: 400; vertical-align: middle; }
+.check-counts span { display: inline-flex; align-items: center; gap: 2px; }
+.check-counts .tick-box { width: 16px; height: 16px; font-size: 10px; border-width: 1px; }
+.check-counts .tick-box.big { font-size: 13px; }

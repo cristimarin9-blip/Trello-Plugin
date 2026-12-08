@@ -27,6 +27,7 @@ export const FILTER_OPS = ['is', 'not', 'contains', 'empty', 'notempty', 'before
 export const VIEW_LIMITS = [50, 100, 250, 500, 1000];
 
 export const LIMITS = {
+  checkStates: 500,    // checklist items with a tick state, per card
   fields: 200,         // fields per board (including sections and headers)
   options: 30,         // options per choice / multi field
   name: 60,            // field name length
@@ -350,4 +351,24 @@ export function sanitizeLogEvent(input) {
     case 'deadline': return { kind, data: { track, to: date(d.to), auto: date(d.auto) } };
     default: return { kind, data: { track, to: date(d.to) } };
   }
+}
+
+// Checklist tick states (the Checklist tab). Trello's own tick is "done"; these are the extra
+// states, stored per card as { checkItemId: state }. Labels and icons live in
+// public/js/tabs/checklist.js (CHECK_STATES).
+export const CHECK_STATES = ['almost', 'progress', 'waiting', 'query', 'no', 'na'];
+
+/** Validate a patch { checkItemId: state|null } (null removes the item's state). */
+export function sanitizeCheckStates(patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new ValidationError('states must be an object');
+  const entries = Object.entries(patch);
+  if (!entries.length) throw new ValidationError('Nothing to save');
+  if (entries.length > LIMITS.checkStates) throw new ValidationError(`At most ${LIMITS.checkStates} checklist items at once`);
+  const out = {};
+  for (const [item, state] of entries) {
+    if (!isTrelloId(item)) throw new ValidationError('Unknown checklist item');
+    if (state !== null && !CHECK_STATES.includes(state)) throw new ValidationError(`Unknown tick state ${String(state).slice(0, 20)}`);
+    out[item] = state;
+  }
+  return out;
 }

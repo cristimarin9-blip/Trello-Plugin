@@ -13,7 +13,7 @@
 //                             every call needs the user's Trello token and is checked
 //                             against Trello before any data is read or written.
 
-import { sanitizeFields, sanitizeCardPatch, sanitizeViews, sanitizeLogEvent, mergeValues, isTrelloId, ValidationError, LIMITS } from './fields.js';
+import { sanitizeFields, sanitizeCardPatch, sanitizeViews, sanitizeLogEvent, sanitizeCheckStates, mergeValues, isTrelloId, ValidationError, LIMITS } from './fields.js';
 
 const CH_BASE = 'https://api.company-information.service.gov.uk';
 const TRELLO_BASE = 'https://api.trello.com/1';
@@ -213,13 +213,15 @@ async function loadCard(env, cardId) {
  * POST  /fields/card/:cardId/log        <- { kind, data }  records a Keel change (e.g. a client stage move);
  *                                          the person is taken from the Trello token, not from the request
  * PATCH /fields/card/:cardId            <- { values?: { fieldId: value|null }, visible?: [fieldId]|null }
+ * GET   /fields/card/:cardId/ticks      -> { states: { checkItemId: state } }  checklist tick states
+ * PATCH /fields/card/:cardId/ticks      <- { states: { checkItemId: state|null } }
  */
 async function handleFields(request, url, env) {
   if (!env.DB) throw new HttpError(500, 'Fields storage (D1 binding DB) is not configured on the worker');
-  const m = url.pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(sample|views|log))?\/?$/);
+  const m = url.pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(sample|views|log|ticks))?\/?$/);
   if (!m) throw new HttpError(404, 'Unknown fields route');
   const [, kind, id, sub] = m;
-  if (sub && (kind === 'board') !== (sub !== 'log')) throw new HttpError(404, 'Unknown fields route');
+  if (sub && (kind === 'card') !== ['log', 'ticks'].includes(sub)) throw new HttpError(404, 'Unknown fields route');
   const token = bearerToken(request);
   const { boardId } = await verifyAccess(token, kind, id);
   const method = request.method;
@@ -236,6 +238,23 @@ async function handleFields(request, url, env) {
     await env.DB.prepare('INSERT INTO card_log (card_id, board_id, at, member_id, member_name, kind, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
       .bind(id, boardId, at, me.id, me.name, event.kind, JSON.stringify(event.data)).run();
     return { event: { at, member: me.name, ...event } };
+  }
+
+  if (sub === 'ticks') {
+    const load = async () => {
+      const row = await env.DB.prepare('SELECT states FROM check_states WHERE card_id = ?1').bind(id).first();
+      return { states: row ? parseJson(row.states, {}) : {} };
+    };
+    if (method === 'GET') return load();
+    if (method !== 'PATCH') throw new HttpError(405, 'Method not allowed');
+    const patch = sanitizeCheckStates((await readJson(request, 40000)).states);
+    const fresh = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null));
+    // json_patch merges only these items, so two people ticking different items do not clash.
+    await env.DB.prepare(
+      `INSERT INTO check_states (card_id, board_id, states, updated_at) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(card_id) DO UPDATE SET board_id = excluded.board_id, states = json_patch(check_states.states, ?5), updated_at = excluded.updated_at`
+    ).bind(id, boardId, JSON.stringify(fresh), Date.now(), JSON.stringify(patch)).run();
+    return load();
   }
 
   if (sub === 'views') {

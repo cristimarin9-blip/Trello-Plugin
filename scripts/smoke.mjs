@@ -338,17 +338,22 @@ for (const [label, age, expectCall] of [['stale', 3 * 86400000, true], ['just ch
 }
 
 // --- Fields: set up, fill in, visible fields, badges, table, views, CSV ----------
-const store = { boards: {}, cards: {}, views: [], logs: {} };
+const store = { boards: {}, cards: {}, views: [], logs: {}, ticks: {} };
 await context.route('https://trello-companies-house-proxy.kabooom.workers.dev/fields/**', async (route) => {
   const req = route.request();
   const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, PATCH, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Accept, Content-Type, Authorization' };
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
   const reply = (status, body) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) });
   if (req.headers().authorization !== 'Bearer test-token') return reply(401, { error: 'Authorise Keel first' });
-  const [, kind, id, sub] = new URL(req.url()).pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(views|sample|log))?/);
+  const [, kind, id, sub] = new URL(req.url()).pathname.match(/^\/fields\/(board|card)\/([^/]+)(?:\/(views|sample|log|ticks))?/);
   const body = req.postData() ? JSON.parse(req.postData()) : null;
   const boardOf = () => store.boards.b1 || { fields: [], updatedAt: 0 };
   if (sub === 'views') { store.views = body.views; return reply(200, { views: store.views }); }
+  if (sub === 'ticks') {
+    const mine = (store.ticks[id] = store.ticks[id] || {});
+    if (req.method() === 'PATCH') for (const [k, v] of Object.entries(body.states)) { if (v === null) delete mine[k]; else mine[k] = v; }
+    return reply(200, { states: mine });
+  }
   if (sub === 'log') {
     const list = (store.logs[id] = store.logs[id] || []);
     if (req.method() === 'POST') { const ev = { at: Date.now(), member: 'Ann Example', kind: body.kind, data: body.data }; list.unshift(ev); return reply(200, { event: ev }); }
@@ -898,6 +903,70 @@ const F = () => Object.fromEntries(store.boards.b1.fields.map((f) => [f.name, f]
 
 for (const path of ['/views/fields-board.html', '/views/relationships.html', '/views/schedule.html', '/views/schedule.html?mode=temp', '/views/list-filter.html?listId=l1&listName=To%20do', '/views/settings.html', '/views/authorize.html', '/views/oauth-callback.html', '/views/crm-board.html', '/views/routines.html', '/views/bulk.html', '/views/audit.html']) {
   await visit(path, true);
+}
+
+{ // Checklist tab: one click ticks; ▾ picks a state (waiting, almost complete, not needed…).
+  const I = (n) => `${'b'.repeat(23)}${n}`;
+  const items = [{ id: I(1), name: 'Tomkins, Royston', state: 'incomplete', pos: 1 }, { id: I(2), name: 'Cunnington, Alun', state: 'incomplete', pos: 2 },
+    { id: I(3), name: 'Gallagher, Ian', state: 'complete', pos: 3 }, { id: I(4), name: 'Kassim, Tawfik', state: 'incomplete', pos: 4 }];
+  const puts = [];
+  await context.route('https://api.trello.com/1/cards/*/checklists**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+    body: JSON.stringify([{ id: 'k9', name: 'Checklist', pos: 1, checkItems: items }]) }));
+  await context.route('https://api.trello.com/1/cards/*/checkItem/**', (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'PUT', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept' } });
+    const id = req.url().split('/checkItem/')[1].split('?')[0];
+    const body = JSON.parse(req.postData() || '{}');
+    puts.push([id, body.state]);
+    const it = items.find((x) => x.id === id);
+    if (it && body.state) it.state = body.state;
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' });
+  });
+  store.ticks = {};
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  await page.addInitScript(() => { window.__token = 'test-token'; });
+  await page.goto(`${BASE}/views/card-back.html`, { waitUntil: 'networkidle' });
+  await page.locator('.tabs button.tab', { hasText: 'Checklist' }).click();
+  const row = (name) => page.locator('.check-item', { hasText: name });
+  await row('Tomkins').waitFor();
+  // ▾ → Waiting: stays unticked in Trello, state saved by Keel.
+  await row('Tomkins').locator('.check-caret').click();
+  const menuItems = await page.locator('.check-menu button').allTextContents();
+  if (menuItems.join('|') !== '✓Done|◕Almost complete|◑In progress|⏳Waiting|?Query|✗Not done|–Not needed') errors.push(`menu: ${menuItems.join('|')}`);
+  await page.locator('.check-menu button', { hasText: 'Waiting' }).click();
+  await page.waitForTimeout(300);
+  if (store.ticks.c1[I(1)] !== 'waiting' || puts.length) errors.push(`waiting: saved ${JSON.stringify(store.ticks.c1)}, trello ${JSON.stringify(puts)}`);
+  if ((await row('Tomkins').locator('.check-tick .tick-box').textContent()) !== '⏳') errors.push('waiting icon not shown');
+  if (!(await row('Tomkins').textContent()).includes('Waiting')) errors.push('waiting label not shown');
+  // One click on the box ticks it (and clears Waiting).
+  await row('Tomkins').locator('.check-tick').click();
+  await page.waitForTimeout(300);
+  if (JSON.stringify(puts) !== JSON.stringify([[I(1), 'complete']]) || store.ticks.c1[I(1)] !== undefined) errors.push(`tick: ${JSON.stringify(puts)} ${JSON.stringify(store.ticks.c1)}`);
+  // Almost complete on a second item; Not needed on a third ticks it in Trello.
+  await row('Cunnington').locator('.check-caret').click();
+  await page.locator('.check-menu button', { hasText: 'Almost complete' }).click();
+  await page.waitForTimeout(300);
+  await row('Kassim').locator('.check-caret').click();
+  await page.locator('.check-menu button', { hasText: 'Not needed' }).click();
+  await page.waitForTimeout(300);
+  if (store.ticks.c1[I(2)] !== 'almost' || store.ticks.c1[I(4)] !== 'na' || items[3].state !== 'complete') errors.push(`states: ${JSON.stringify(store.ticks.c1)} ${items[3].state}`);
+  const counts = (await page.locator('h3 .check-counts > span').allTextContents()).map((x) => x.replace(/\s+/g, ' ').trim()).join(', ');
+  if (counts !== '◕ 1, – 1') errors.push(`counts: "${counts}"`);
+  // Escape closes the menu.
+  await row('Gallagher').locator('.check-caret').click();
+  await page.keyboard.press('Escape');
+  if (await page.locator('.check-menu').count()) errors.push('Escape did not close the menu');
+  if ((await page.locator('.check-item').allTextContents()).some((x) => x.includes('null'))) errors.push('a row shows "null"');
+  if (process.env.SHOTS) {
+    await row('Cunnington').locator('.check-caret').click();
+    await page.screenshot({ path: `${process.env.SHOTS}/checklist-states.png` });
+  }
+  errors.forEach((x) => problems.push(`checklist: ${x}`));
+  console.log(`${errors.length ? '✗' : '✓'} checklist: tick states`);
+  await page.close();
 }
 
 await browser.close();

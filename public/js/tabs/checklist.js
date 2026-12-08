@@ -2,8 +2,45 @@
 // Trello checklists are flat, so a sub-point is an item whose name starts with
 // one "↳ " per level. This tab renders them indented and numbered (1, 1.1, 1.2…)
 // and lets you move, indent/outdent, tick and add items via the REST API.
+// Each tick can also take a state (Waiting, Almost complete, Query…) from the ▾ beside it;
+// the states are kept by the Keel worker, Trello keeps its own ticked / not ticked.
 import { cards as cardsApi, checklists as checklistsApi, isAuthorized } from '../lib/trello-api.js';
+import { api as fieldsApi } from '../lib/fields.js';
+import { tickBox } from '../lib/field-ui.js';
 import { el, setStatus } from '../lib/util.js';
+
+/** Tick states. "complete" states tick the item in Trello too; the ids match the worker's CHECK_STATES. */
+export const CHECK_STATES = [
+  { id: 'done', label: 'Done', icon: '✓', color: 'green', complete: true },
+  { id: 'almost', label: 'Almost complete', icon: '◕', color: 'lime' },
+  { id: 'progress', label: 'In progress', icon: '◑', color: 'yellow' },
+  { id: 'waiting', label: 'Waiting', icon: '⏳', color: 'orange' },
+  { id: 'query', label: 'Query', icon: '?', color: 'purple' },
+  { id: 'no', label: 'Not done', icon: '✗', color: 'red' },
+  { id: 'na', label: 'Not needed', icon: '–', color: 'light-gray', complete: true }
+];
+const DONE = CHECK_STATES[0];
+
+/**
+ * The state shown for a checklist item. Trello's own tick wins when the two disagree
+ * (e.g. someone ticked or unticked it in Trello itself): ticked shows Done unless the
+ * saved state is another "complete" one; not ticked ignores a saved complete state.
+ */
+export function itemState(item, saved) {
+  const s = CHECK_STATES.find((x) => x.id === saved);
+  if (item.state === 'complete') return s && s.complete ? s : DONE;
+  return s && !s.complete ? s : null;
+}
+
+/** What to send when an item is set to `state` (null = clear): Trello's tick and the saved state. */
+export function stateChange(item, saved, state) {
+  const complete = !!(state && state.complete);
+  const keep = state && state.id !== 'done' ? state.id : null;
+  return {
+    trello: (item.state === 'complete') !== complete ? (complete ? 'complete' : 'incomplete') : null,
+    saved: (saved || null) !== keep ? keep : undefined
+  };
+}
 
 export const MARK = '↳ ';
 
@@ -48,7 +85,11 @@ export default {
   async render(t, root, ctx) {
     if (!(await authNotice(t, root))) return;
     const card = await t.card('id');
-    const checklists = await cardsApi.checklists(t, card.id);
+    const [checklists, saved] = await Promise.all([
+      cardsApi.checklists(t, card.id),
+      fieldsApi.checkStates(t, card.id).then((r) => ({ states: r.states || {} }), (err) => ({ states: {}, error: err.message }))
+    ]);
+    const states = saved.states;
     checklists.sort((a, b) => a.pos - b.pos);
     if (!checklists.length) root.append(el('p', { class: 'muted' }, 'No checklists on this card yet. Add one in Trello, or apply a routine.'));
 
@@ -60,11 +101,42 @@ export default {
       const items = [...(checklist.checkItems || [])].sort((a, b) => a.pos - b.pos).map((i) => ({ ...i, ...depthOf(i.name) }));
       const numbers = numberItems(items);
       const done = items.filter((i) => i.state === 'complete').length;
-      root.append(el('h3', {}, `${checklist.name} `, el('small', {}, `${done}/${items.length}`)));
+      // How many items are in each state other than Done, e.g. "⏳ 3  ◕ 1".
+      const counts = CHECK_STATES.slice(1).map((s) => [s, items.filter((it) => itemState(it, states[it.id]) === s).length]).filter(([, n]) => n);
+      root.append(el('h3', {}, `${checklist.name} `, el('small', {}, `${done}/${items.length}`),
+        counts.length ? el('span', { class: 'check-counts' }, counts.map(([s, n]) => el('span', { title: s.label }, tickBox(s), ` ${n}`))) : null));
       const container = el('div');
       items.forEach((item, i) => {
-        const row = el('div', { class: `check-item${item.state === 'complete' ? ' done' : ''}`, style: `padding-left:${item.depth * 18}px` });
-        const tick = el('input', { type: 'checkbox', checked: item.state === 'complete', onchange: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { state: tick.checked ? 'complete' : 'incomplete' })) });
+        const st = itemState(item, states[item.id]);
+        const row = el('div', { class: `check-item${item.state === 'complete' ? ' done' : ''}${st && st.id === 'na' ? ' na' : ''}`, style: `padding-left:${item.depth * 18}px` });
+        const setState = (state) => act(async () => {
+          const change = stateChange(item, states[item.id], state);
+          await Promise.all([
+            change.trello ? cardsApi.updateCheckItem(t, card.id, item.id, { state: change.trello }) : null,
+            change.saved !== undefined ? fieldsApi.patchCheckStates(t, card.id, { [item.id]: change.saved }) : null
+          ]);
+        });
+        // One click ticks or unticks, as before; the ▾ beside it picks any state.
+        const tick = el('button', { type: 'button', class: 'check-tick', 'aria-label': `${item.text}: ${st ? st.label : 'not done'}`,
+          title: item.state === 'complete' ? 'Click to untick' : 'Click to tick', onclick: () => setState(item.state === 'complete' ? null : DONE) }, tickBox(st));
+        let menu = null;
+        const caret = saved.error ? null : el('button', { type: 'button', class: 'check-caret', 'aria-haspopup': 'true', 'aria-expanded': 'false',
+          'aria-label': `State of ${item.text}`, title: 'Choose a state: waiting, almost complete, query…',
+          onclick: () => {
+            const opening = !menu;
+            container.querySelectorAll('.check-menu').forEach((m) => m.remove());
+            container.querySelectorAll('.check-caret[aria-expanded="true"]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+            menu = null;
+            if (!opening) return ctx.fit();
+            menu = el('div', { class: 'tick-menu check-menu', role: 'menu', style: `margin-left:${item.depth * 18 + 2}px`,
+              onkeydown: (e) => { if (e.key === 'Escape') { menu.remove(); menu = null; caret.setAttribute('aria-expanded', 'false'); caret.focus(); ctx.fit(); } } },
+            CHECK_STATES.map((s) => el('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(st === s), class: st === s ? 'on' : '', onclick: () => setState(s) }, tickBox(s), el('span', {}, s.label))),
+            st ? el('button', { type: 'button', role: 'menuitem', onclick: () => setState(null) }, tickBox(null), el('span', { class: 'muted' }, 'Clear')) : null);
+            row.after(menu);
+            caret.setAttribute('aria-expanded', 'true');
+            (menu.querySelector('button.on') || menu.querySelector('button')).focus();
+            ctx.fit();
+          } }, '▾');
         const tools = el('span', { class: 'tools' },
           el('button', { class: 'icon', title: 'Move up', disabled: i === 0, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { pos: positionBetween(items[i - 2], items[i - 1]) })) }, '▲'),
           el('button', { class: 'icon', title: 'Move down', disabled: i === items.length - 1, onclick: () => act(() => cardsApi.updateCheckItem(t, card.id, item.id, { pos: positionBetween(items[i + 1], items[i + 2]) })) }, '▼'),
@@ -80,7 +152,8 @@ export default {
           } }, '+'),
           el('button', { class: 'icon', title: 'Delete', onclick: () => { if (window.confirm(`Delete "${item.text}"?`)) act(() => checklistsApi.deleteItem(t, checklist.id, item.id)); } }, '✕')
         );
-        row.append(tick, el('span', { class: 'num' }, numbers[i]), el('span', { class: 'name' }, item.text), tools);
+        row.append(...[tick, caret, el('span', { class: 'num' }, numbers[i]), el('span', { class: 'name' }, item.text),
+          st && !['done', 'na'].includes(st.id) ? el('span', { class: `pill ${st.color} check-state` }, st.label) : null, tools].filter(Boolean));
         container.append(row);
       });
       const add = el('input', { type: 'text', placeholder: 'Add item… (start with ↳ for a sub-point)' });
@@ -90,6 +163,7 @@ export default {
       container.append(el('div', { style: 'margin:4px 0 10px' }, add));
       root.append(container);
     }
-    root.append(el('p', { class: 'muted' }, el('small', {}, 'Hover an item for move / indent / sub-point tools. Sub-points are stored as "↳ " prefixes so they also read correctly in Trello\'s own checklist view.')));
+    if (saved.error) root.append(el('p', { class: 'muted' }, el('small', {}, `Tick states (waiting, almost complete…) are unavailable right now: ${saved.error}`)));
+    root.append(el('p', { class: 'muted' }, el('small', {}, 'Click a box to tick it; click ▾ beside it for other states (almost complete, waiting, query, not done, not needed). Hover an item for move / indent / sub-point tools. Sub-points are stored as "↳ " prefixes so they also read correctly in Trello\'s own checklist view.')));
   }
 };

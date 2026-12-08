@@ -22,7 +22,26 @@ for (const file of files) {
 
 // Pure-logic unit checks (no Trello needed).
 const { daysUntil, addMonths, monthsFromEnd, deadlineColor } = await import('../public/js/lib/util.js');
-const { numberItems, depthOf, withDepth } = await import('../public/js/tabs/checklist.js');
+const { numberItems, depthOf, withDepth, CHECK_STATES, itemState, stateChange } = await import('../public/js/tabs/checklist.js');
+{ // Checklist tick states: Trello's tick wins when it disagrees with the saved state.
+  const W = await import('../worker/src/fields.js');
+  assert.deepEqual(CHECK_STATES.filter((s) => s.id !== 'done').map((s) => s.id), W.CHECK_STATES, 'tick states in step with the worker');
+  const by = (id) => CHECK_STATES.find((s) => s.id === id);
+  const open = { state: 'incomplete' };
+  const ticked = { state: 'complete' };
+  assert.equal(itemState(open, undefined), null);
+  assert.equal(itemState(open, 'waiting').id, 'waiting');
+  assert.equal(itemState(ticked, undefined).id, 'done');
+  assert.equal(itemState(ticked, 'waiting').id, 'done', 'ticked in Trello after being set to waiting');
+  assert.equal(itemState(ticked, 'na').id, 'na');
+  assert.equal(itemState(open, 'na'), null, 'unticked in Trello after "not needed"');
+  assert.deepEqual(stateChange(open, undefined, by('done')), { trello: 'complete', saved: undefined }, 'a plain tick only touches Trello');
+  assert.deepEqual(stateChange(open, undefined, by('waiting')), { trello: null, saved: 'waiting' });
+  assert.deepEqual(stateChange(open, 'waiting', by('done')), { trello: 'complete', saved: null }, 'ticking clears the waiting state');
+  assert.deepEqual(stateChange(ticked, undefined, by('almost')), { trello: 'incomplete', saved: 'almost' });
+  assert.deepEqual(stateChange(ticked, 'na', null), { trello: 'incomplete', saved: null });
+  assert.deepEqual(stateChange(open, undefined, by('na')), { trello: 'complete', saved: 'na' });
+}
 const { normaliseNumber, toSnapshot, looksLikeCompanyNumber } = await import('../public/js/tabs/company.js');
 const { shapeCompany, shapeSearch } = await import('../worker/src/index.js');
 const { TRACKS } = await import('../public/js/features/crm.js');

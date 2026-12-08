@@ -36,6 +36,7 @@ Two platform facts shape most of the design:
 
 ## 6. Sub-points and order in checklists
 * **Built:** **Checklist** tab shows every checklist with hierarchical numbering (1, 1.1, 1.2, 2…), indentation, move up/down, indent/outdent, add sub-point under an item, tick, delete, add item. Requires Authorise.
+* **Tick states (Checklist tab):** clicking a box ticks or unticks the item as before. The **▾** beside each box picks a state: ✓ Done, ◕ Almost complete, ◑ In progress, ⏳ Waiting, ? Query, ✗ Not done, – Not needed (or **Clear**). The box shows the state's icon in its colour and a coloured label appears after the item; the checklist heading counts items per state (e.g. ⏳ 3 ◕ 1). Done and Not needed tick the item in Trello (Not needed is struck through in italics), so Trello's own count and badge stay right; the other states leave it unticked. States are saved by the Keel worker (D1 table `check_states`, per card); if an item is ticked or unticked in Trello itself, Trello's tick wins. Needs Authorise, like the rest of the tab.
 * **How:** Trello checklists are flat, so a sub-point is an item whose name starts with `↳ ` (one per level, max 3). The prefix is visible in Trello's own view, so the hierarchy still reads correctly there. Reordering uses Trello's `pos` values.
 * **Code:** `public/js/tabs/checklist.js`.
 
