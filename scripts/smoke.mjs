@@ -994,6 +994,26 @@ for (const path of ['/views/fields-board.html', '/views/relationships.html', '/v
   if (store.ticks.c1[I(2)] !== 'almost' || store.ticks.c1[I(4)] !== 'na' || items[3].state !== 'complete') errors.push(`states: ${JSON.stringify(store.ticks.c1)} ${items[3].state}`);
   const counts = (await page.locator('h3 .check-counts > span').allTextContents()).map((x) => x.replace(/\s+/g, ' ').trim()).join(', ');
   if (counts !== '◕ 1, – 1') errors.push(`counts: "${counts}"`);
+  // Every state change goes into the card's History; Trello's own record of the same tick is not repeated.
+  const checkLog = (store.logs.c1 || []).filter((e) => e.kind === 'check').map((e) => `${e.data.from || '-'}>${e.data.to || '-'}`).reverse().join(' ');
+  if (checkLog !== '->Waiting Waiting>Done ->Almost complete ->Not needed') errors.push(`check log: ${checkLog}`);
+  await context.route('https://api.trello.com/1/cards/*/actions**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+    body: JSON.stringify(new URL(route.request().url()).searchParams.get('filter') !== 'all' ? [] : [
+      { id: 'a1', type: 'updateCheckItemStateOnCard', date: new Date().toISOString(), memberCreator: { fullName: 'Ann Example' }, data: { checkItem: { id: I(1), name: 'Tomkins, Royston', state: 'complete' } } },
+      { id: 'a2', type: 'updateCheckItemStateOnCard', date: '2026-01-05T10:00:00.000Z', memberCreator: { fullName: 'Bob Example' }, data: { checkItem: { id: I(3), name: 'Gallagher, Ian', state: 'complete' } } },
+      { id: 'a3', type: 'commentCard', date: '2026-01-04T10:00:00.000Z', memberCreator: { fullName: 'Bob Example' }, data: { text: 'Started' } }]) }));
+  await page.locator('.tabs button.tab', { hasText: 'History' }).click();
+  await page.locator('.history-filter button', { hasText: 'Checklist' }).click();
+  const histLines = (await page.locator('ul.log > li').allTextContents()).map((x) => x.replace(/\s+/g, ' '));
+  for (const want of ['Checklist Ann Example set “Tomkins, Royston” to ⏳ Waiting', 'set “Tomkins, Royston” to ✓ Done (was ⏳ Waiting)', 'set “Kassim, Tawfik” to – Not needed', 'Bob Example completed “Gallagher, Ian”']) {
+    if (!histLines.some((l) => l.includes(want))) errors.push(`history is missing "${want}"`);
+  }
+  if (histLines.some((l) => l.includes('Ann Example completed'))) errors.push('Trello\'s copy of the tick is shown as well');
+  if (histLines.some((l) => l.includes('Started'))) errors.push('the Checklist filter shows a comment');
+  console.log(`  checklist history: ${histLines.length} entries, newest: ${histLines[0] || ''}`);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/history-checklist.png`, fullPage: true });
+  await page.locator('.tabs button.tab', { hasText: 'Checklist' }).click();
+  await row('Gallagher').waitFor();
   // Escape closes the menu.
   await row('Gallagher').locator('.check-caret').click();
   await page.keyboard.press('Escape');

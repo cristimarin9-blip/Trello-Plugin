@@ -333,7 +333,7 @@ export function sanitizeViews(input) {
 
 // --- Card history (Clerkly changes that Trello does not record) -------------------------------
 
-const LOG_KINDS = ['stage', 'track', 'deadline', 'changed'];
+const LOG_KINDS = ['stage', 'track', 'deadline', 'changed', 'check'];
 const TRACK_IDS = ['bookkeeping', 'accounts', 'vat', 'paye'];
 
 /** { kind, data } for the card history; text is trimmed, dates checked. Throws ValidationError. */
@@ -342,6 +342,13 @@ export function sanitizeLogEvent(input) {
   const kind = LOG_KINDS.includes(input.kind) ? input.kind : null;
   if (!kind) throw new ValidationError('Unknown history entry');
   const d = input.data && typeof input.data === 'object' ? input.data : {};
+  if (kind === 'check') {
+    // A checklist item's state changed in the Checklist tab: { item, name, from, to } plus icons.
+    const item = cleanText(d.item, 64);
+    if (!item) throw new ValidationError('Which checklist item?');
+    const state = (v, max) => (v === null || v === undefined || v === '' ? null : cleanText(v, max) || null);
+    return { kind, data: { item, name: cleanText(d.name, 120), from: state(d.from, 40), to: state(d.to, 40), fromIcon: state(d.fromIcon, 8), toIcon: state(d.toIcon, 8) } };
+  }
   const track = TRACK_IDS.includes(d.track) ? d.track : null;
   if (!track) throw new ValidationError('Unknown client stage track');
   const text = (v) => (v === null || v === undefined ? null : cleanText(v, 60) || null);

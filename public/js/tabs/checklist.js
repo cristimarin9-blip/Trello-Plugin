@@ -459,6 +459,11 @@ export default {
             change.trello ? cardsApi.updateCheckItem(t, card.id, item.id, { state: change.trello }) : null,
             change.saved !== undefined ? fieldsApi.patchCheckStates(t, card.id, { [item.id]: change.saved }) : null
           ]);
+          // Into the card's History, with the state names as they are now.
+          if ((st || null) !== (state || null)) {
+            fieldsApi.logEvent(t, card.id, { kind: 'check', data: { item: item.id, name: item.text, from: st ? st.label : null, to: state ? state.label : null, fromIcon: st ? st.icon : null, toIcon: state ? state.icon : null } })
+              .catch((err) => console.warn('Checklist change not added to the history', err.message));
+          }
         });
         // One click ticks or unticks, as before; the ▾ beside it picks any state.
         const tick = el('button', { type: 'button', class: 'check-tick', 'aria-label': `${item.text}: ${st ? st.label : 'not done'}`,

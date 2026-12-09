@@ -216,6 +216,12 @@ assert.equal(r.body.events[2].member, 'Ann Example');
 for (const body of [{ kind: 'hack', data: { track: 'vat' } }, { kind: 'stage', data: { track: 'nope' } }, { kind: 'deadline', data: { track: 'vat', to: '31/08/2026' } }]) {
   assert.equal((await call('POST', `/fields/card/${CARD}/log`, { body })).status, 400, JSON.stringify(body));
 }
+// Checklist state changes go in the same history.
+r = await call('POST', `/fields/card/${CARD}/log`, { body: { kind: 'check', data: { item: 'ci1', name: 'Bank statements', from: null, to: 'Waiting', toIcon: '⏳', extra: 'x' } } });
+assert.equal(r.status, 200, JSON.stringify(r.body));
+assert.deepEqual(r.body.event.data, { item: 'ci1', name: 'Bank statements', from: null, to: 'Waiting', fromIcon: null, toIcon: '⏳' });
+assert.equal((await call('POST', `/fields/card/${CARD}/log`, { body: { kind: 'check', data: { name: 'No id' } } })).status, 400);
+assert.equal((await call('GET', `/fields/card/${CARD}/log`)).body.events[0].kind, 'check');
 assert.equal((await call('GET', `/fields/card/${STRANGER_CARD}/log`)).status, 403);
 assert.equal((await call('GET', `/fields/board/${BOARD}/log`)).status, 404);
 assert.equal((await call('PUT', `/fields/card/${CARD}/views`, { body: { views: [] } })).status, 404);

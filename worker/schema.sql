@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS card_log (
   at          INTEGER NOT NULL,
   member_id   TEXT,
   member_name TEXT,
-  kind        TEXT NOT NULL,             -- stage | track | deadline | changed
+  kind        TEXT NOT NULL,             -- stage | track | deadline | changed | check
   data        TEXT NOT NULL              -- JSON
 );
 CREATE INDEX IF NOT EXISTS card_log_card ON card_log(card_id, at);

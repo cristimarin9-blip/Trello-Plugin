@@ -212,8 +212,8 @@ async function loadCard(env, cardId) {
  * PUT   /fields/board/:boardId/views    <- { views }  (saved table views; last save wins)
  * POST  /fields/board/:boardId/sample   <- any JSON (other Power-Ups' data, kept for setting up an import)
  * GET   /fields/card/:cardId            -> { boardId, fields, values, visible }
- * GET   /fields/card/:cardId/log        -> { events: [{ at, member, kind, data }] }  newest first (up to 200)
- * POST  /fields/card/:cardId/log        <- { kind, data }  records a Clerkly change (e.g. a client stage move);
+ * GET   /fields/card/:cardId/log        -> { events: [{ at, member, kind, data }] }  newest first (up to 500)
+ * POST  /fields/card/:cardId/log        <- { kind, data }  records a Clerkly change (a client stage move, a checklist state);
  *                                          the person is taken from the Trello token, not from the request
  * PATCH /fields/card/:cardId            <- { values?: { fieldId: value|null }, visible?: [fieldId]|null }
  * GET   /fields/card/:cardId/ticks      -> { states: { checkItemId: state }, defs, cardDefs }  checklist tick states
@@ -238,7 +238,7 @@ async function handleFields(request, url, env) {
 
   if (sub === 'log') {
     if (method === 'GET') {
-      const rows = await env.DB.prepare('SELECT at, member_name, kind, data FROM card_log WHERE card_id = ?1 ORDER BY at DESC, id DESC LIMIT 200').bind(id).all();
+      const rows = await env.DB.prepare('SELECT at, member_name, kind, data FROM card_log WHERE card_id = ?1 ORDER BY at DESC, id DESC LIMIT 500').bind(id).all();
       return { events: (rows.results || []).map((r) => ({ at: r.at, member: r.member_name, kind: r.kind, data: parseJson(r.data, {}) })) };
     }
     if (method !== 'POST') throw new HttpError(405, 'Method not allowed');

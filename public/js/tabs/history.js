@@ -1,5 +1,5 @@
 // Card-back tab: card history. Trello's own actions (via REST) together with Clerkly
-// changes Trello does not record, such as client stage moves (Clerkly's database).
+// changes Trello does not record, such as client stage moves and checklist states (Clerkly's database).
 import { api as trello, cards as cardsApi, isAuthorized } from '../lib/trello-api.js';
 import { diffText, diffStats, descriptionVersions } from '../lib/diff.js';
 import { renderNotes } from '../lib/fields.js';
@@ -11,6 +11,12 @@ import { el, clear, formatDate, formatDateTime, truncate, setStatus } from '../l
 export function describeClerklyEvent(e) {
   const who = e.member || 'Someone';
   const d = e.data || {};
+  if (e.kind === 'check') {
+    const state = (label, icon) => (label ? `${icon ? `${icon} ` : ''}${label}` : 'no state');
+    const name = `“${truncate(d.name || 'an item', 60)}”`;
+    if (!d.to) return `${who} cleared ${name} (was ${state(d.from, d.fromIcon)})`;
+    return `${who} set ${name} to ${state(d.to, d.toIcon)}${d.from ? ` (was ${state(d.from, d.fromIcon)})` : ''}`;
+  }
   const track = TRACKS[d.track] ? TRACKS[d.track].label : 'a track';
   switch (e.kind) {
     case 'stage': return `${who} moved ${track} from ${d.from || '—'} to ${d.to || '—'}`;
@@ -21,7 +27,10 @@ export function describeClerklyEvent(e) {
   }
 }
 
-let show = 'all'; // 'all' | 'stages' | 'desc'
+let show = 'all'; // 'all' | 'stages' | 'checks' | 'desc'
+
+// Trello records its own tick too; within this long of a Clerkly entry for the item, only Clerkly's is shown.
+const SAME_CHANGE_MS = 2 * 60 * 1000;
 const open = new Set(); // description saves expanded
 
 /** Word-level diff of two descriptions, unchanged lines folded down to 2 lines of context. */
@@ -93,11 +102,21 @@ export default {
     ]);
     const versions = descriptionVersions(descActions, card.desc);
     const descIds = new Set(versions.map((v) => v.id));
+    const checkEvents = (keel || []).filter((e) => e.kind === 'check');
+    const sameAsClerkly = (a) => {
+      if (a.type !== 'updateCheckItemStateOnCard' || !a.data || !a.data.checkItem) return false;
+      const at = new Date(a.date).getTime();
+      return checkEvents.some((e) => e.data && e.data.item === a.data.checkItem.id && Math.abs(e.at - at) < SAME_CHANGE_MS);
+    };
+    const CHECK_ACTIONS = ['updateCheckItemStateOnCard', 'addChecklistToCard', 'removeChecklistFromCard'];
     const rows = [
-      ...actions.filter((a) => !descIds.has(a.id) && !(a.data && a.data.old && 'desc' in a.data.old)).map((a) => ({ at: new Date(a.date).getTime(), text: describeAction(a, listName), kind: 'trello' })),
+      ...actions.filter((a) => !descIds.has(a.id) && !(a.data && a.data.old && 'desc' in a.data.old) && !sameAsClerkly(a))
+        .map((a) => ({ at: new Date(a.date).getTime(), text: describeAction(a, listName), kind: 'trello', checks: CHECK_ACTIONS.includes(a.type) })),
       ...versions.map((v, i) => ({ at: v.at, kind: 'desc', version: v, newest: i === 0 })),
-      ...(keel || []).map((e) => ({ at: e.at, text: describeClerklyEvent(e), kind: 'stage' }))
+      ...(keel || []).map((e) => ({ at: e.at, text: describeClerklyEvent(e), kind: e.kind === 'check' ? 'check' : 'stage', checks: e.kind === 'check' }))
     ].sort((a, b) => b.at - a.at);
+    const PILLS = { stage: ['Client stages', 'blue'], check: ['Checklist', 'green'] };
+    const inView = (r) => show === 'all' || (show === 'stages' ? r.kind === 'stage' : show === 'checks' ? !!r.checks : r.kind === 'desc');
 
     const filters = el('div', { class: 'segmented history-filter', role: 'group', 'aria-label': 'Show' });
     const list = el('ul', { class: 'log' });
@@ -138,21 +157,22 @@ export default {
 
     function draw() {
       clear(filters);
-      const counts = { all: rows.length, stages: rows.filter((r) => r.kind === 'stage').length, desc: rows.filter((r) => r.kind === 'desc').length };
-      for (const [id, label] of [['all', 'All'], ['stages', 'Client stages'], ['desc', 'Description']]) {
+      const counts = { all: rows.length, stages: rows.filter((r) => r.kind === 'stage').length, checks: rows.filter((r) => r.checks).length, desc: rows.filter((r) => r.kind === 'desc').length };
+      for (const [id, label] of [['all', 'All'], ['stages', 'Client stages'], ['checks', 'Checklist'], ['desc', 'Description']]) {
         filters.append(el('button', { type: 'button', class: show === id ? 'on blue' : '', 'aria-pressed': String(show === id), onclick: () => { show = id; draw(); } }, `${label} (${counts[id]})`));
       }
       clear(list);
-      const shown = rows.filter((r) => show === 'all' || (show === 'stages' ? r.kind === 'stage' : r.kind === 'desc'));
+      const shown = rows.filter(inView);
       for (const r of shown) {
         if (r.kind === 'desc') { list.append(descRow(r)); continue; }
-        list.append(el('li', { class: r.kind === 'stage' ? 'keel-event' : '' }, el('small', { class: 'muted' }, formatDateTime(r.at)), ' — ',
-          r.kind === 'stage' ? el('span', { class: 'pill blue', title: 'Recorded by Clerkly' }, 'Client stages') : null, r.kind === 'stage' ? ' ' : null, r.text));
+        const pill = PILLS[r.kind];
+        list.append(el('li', { class: pill ? 'keel-event' : '' }, el('small', { class: 'muted' }, formatDateTime(r.at)), ' — ',
+          pill ? el('span', { class: `pill ${pill[1]}`, title: 'Recorded by Clerkly' }, pill[0]) : null, pill ? ' ' : null, r.text));
       }
-      if (!shown.length) list.append(el('li', { class: 'muted' }, show === 'stages' ? 'No client stage changes recorded yet.' : show === 'desc' ? 'The description has not been changed yet.' : 'No history yet.'));
+      if (!shown.length) list.append(el('li', { class: 'muted' }, { stages: 'No client stage changes recorded yet.', checks: 'No checklist changes yet.', desc: 'The description has not been changed yet.' }[show] || 'No history yet.'));
       clear(note);
-      note.append(el('small', {}, `The last ${actions.length} actions from Trello, ${versions.length} description save${versions.length === 1 ? '' : 's'}${keel ? ` and ${keel.length} client stage change${keel.length === 1 ? '' : 's'} recorded by Clerkly` : ''}.`));
-      if (!keel) note.append(el('small', {}, ' Client stage changes could not be loaded right now.'));
+      note.append(el('small', {}, `The last ${actions.length} actions from Trello, ${versions.length} description save${versions.length === 1 ? '' : 's'}${keel ? ` and ${keel.length} change${keel.length === 1 ? '' : 's'} recorded by Clerkly (client stages and checklist states)` : ''}.`));
+      if (!keel) note.append(el('small', {}, ' Client stage and checklist state changes could not be loaded right now.'));
       if (ctx && ctx.fit) ctx.fit();
     }
     draw();
